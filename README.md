@@ -1,10 +1,12 @@
 # @splattervault/server
 
-The SplatterVault SDK for your **game backend and game servers** (Node.js 18+, TypeScript types included, no
+The SplatterVault SDK for your **game backend and game servers** (Node.js 20+, TypeScript types included, no
 runtime dependencies).
 
-- **Game servers**: start a dedicated server for a match, or claim a warm one from a pool in seconds; stop, rename,
-  reschedule; credits and subscriptions.
+- **Game servers**: start a dedicated server for a match near its players, or claim a warm one from a pool in
+  seconds; stop, rename, reschedule; credits and subscriptions.
+- **Browser games**: a `wss://` address with a trusted certificate for every server, and the TLS helpers your game
+  server needs (`@splattervault/server/game-server`).
 - **Players**: sign players in with your own ids, import players from other systems, erase a player and everything
   kept about them.
 - **Player data**: read and write each player's data and your game's data, with versions for safe concurrent changes.
@@ -39,7 +41,7 @@ the player routes with a short-lived **player token**, using the SDK of their en
 npm install @splattervault/server
 ```
 
-Works from ESM (`import`) and CommonJS (`require`), on Node.js 18, 20, 22 and later. Both load the same single copy of
+Works from ESM (`import`) and CommonJS (`require`), on Node.js 20, 22, 24 and later. Both load the same single copy of
 the SDK (the ES module entry re-exports the CommonJS build), so `instanceof SplatterVaultError` holds whichever way an
 error was created.
 
@@ -56,24 +58,80 @@ One client per process is enough; it is safe to share.
 
 ### Give a match a dedicated server
 
-Claim a warm server from one of your pools (it is already running: seconds), or start a new session (about a
-minute):
+When your matchmaker forms a match, start a session **near its players**: region `AUTO` with the players' addresses
+picks the region nearest them, and when one of your pools in that region has **auto-claim** on, the session gets a
+warm server from it (already running: seconds) instead of a new one (about a minute):
 
 ```ts
-import { poolClaimConflict, SplatterVault } from "@splattervault/server";
+import { connectionUrl, SplatterVault } from "@splattervault/server";
 
 const sv = new SplatterVault();
 
-async function serverForMatch(matchId: string) {
+async function serverForMatch(match: { id: string; playerIps: string[]; ticket: string }) {
+  const session = await sv.sessions.create({
+    gameTypeConfigKey: "my-game",
+    region: "AUTO", // the region nearest the players...
+    playerIps: match.playerIps, // ...as your backend sees them (IPv4/IPv6, at most 32; used to rank, never stored)
+    friendlyName: `Match ${match.id}`,
+    // Your own match ticket, as a launch argument your game reads (marked user-configurable in the console).
+    environmentVariables: { "--match-ticket": match.ticket },
+    // Safety stops, in case your backend never says the match is over:
+    idleTimeoutMinutes: 10, // 10 minutes after the last player leaves
+    scheduledEndTime: new Date(Date.now() + 2 * 3600_000).toISOString() // and 2 hours at the most
+  });
+  // Pending until the server is up. Wait until the game says it is ready AND players can be sent to it.
+  const ready = await sv.sessions.waitUntilReady(session.id, { waitForConnection: true });
+  return {
+    sessionId: ready.id,
+    // A browser game: wait with { requireSecureUrl: true } instead, so url is there (see "Browser games").
+    url: connectionUrl(ready.connection), // wss://<ip>:<port> for a browser game, else null
+    host: ready.connection!.host!, // native clients: host and primaryPort
+    port: ready.connection!.primaryPort!
+  };
+}
+
+// When the match is over:
+const { totalCost } = await sv.sessions.stop(sessionId); // credits billed for this session
+```
+
+Hand the players the address and **your own** ticket (your backend made it; SplatterVault never sees players'
+tickets unless you pass one as above). Instead of a launch argument, your game server may also fetch the match from
+your backend itself, keyed by the session's join code (`CODE`, see "On a SplatterVault game server").
+
+`waitUntilReady` polls the session with a growing interval (2 s, then up to 10 s) until it is Active and its game
+says it is ready (`ready: true`; a game with no ready signal is returned once its `readyDeadlineAt` passes, with
+`ready: false`; `{ waitForGameReady: false }` returns as soon as it is Active). `{ waitForConnection: true }` also
+waits until the session's `connection` has its `host` and `primaryPort` (a game launched with the room port,
+`{{slavePort}}`, learns it once the server has started the room), and `{ requireSecureUrl: true }` until it has its
+`url` (browser games). It rejects with a `SessionWaitError`: `session_ended` (with `sessionStatus` and `stopReason`,
+e.g. `GAME_CRASH`) or `wait_timeout` (`timeoutMs`, default 5 minutes; the message says what was still missing), and
+honours `signal`.
+
+Send players to `connection.host` and `connection.primaryPort` (or `connection.url`), not `slaveIp` and `slavePort`:
+`slavePort` is the room port the server gave the session, which only games launched with `{{slavePort}}` or
+`{{port}}` listen on.
+
+#### Claim a server from a pool yourself
+
+Pools without auto-claim (or a pool you pick yourself) are claimed directly. A claim takes the same per-match
+settings as a session (`argOverrides` here is `environmentVariables` there):
+
+```ts
+import { connectionUrl, poolClaimConflict, SplatterVault } from "@splattervault/server";
+
+async function claimForMatch(sv: SplatterVault, poolId: number, match: { id: string; ticket: string }) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const claim = await sv.serverPools.claim(12, { friendlyName: `Match ${matchId}`, mode: "Ranked" });
-      // { sessionId, serverInstanceId, connection: { host, primaryPort, code, ... } | null }. primaryPort is the port
-      // players join on. For a game launched with the room port ({{slavePort}}) it is null in the claim answer: the
-      // server starts the room after the claim, so wait for the session and read its connection.
-      if (claim.connection?.primaryPort != null) return { sessionId: claim.sessionId, connection: claim.connection };
-      const claimed = await sv.sessions.waitUntilReady(claim.sessionId);
-      return { sessionId: claimed.id, connection: claimed.connection ?? null };
+      const claim = await sv.serverPools.claim(poolId, {
+        friendlyName: `Match ${match.id}`,
+        argOverrides: { "--match-ticket": match.ticket },
+        idleTimeoutMinutes: 10
+      });
+      // claim.connection is null until the server is reachable, and a room-port game's primaryPort (and a browser
+      // game's url) is null in it (the server starts the room after the claim): wait for the session. A browser
+      // game: { requireSecureUrl: true }.
+      const ready = await sv.sessions.waitUntilReady(claim.sessionId, { waitForConnection: true });
+      return { sessionId: ready.id, connection: ready.connection!, url: connectionUrl(ready.connection) };
     } catch (err) {
       const conflict = poolClaimConflict(err); // a 409 claimed nothing; null for any other error
       if (conflict === "busy" && attempt === 1) {
@@ -81,31 +139,17 @@ async function serverForMatch(matchId: string) {
         continue;
       }
       if (conflict === null) throw err;
-      break; // "no_warm_server" (or still busy): start a new one instead
+      return null; // "no_warm_server" (or still busy): start a session instead (above)
     }
   }
-  const session = await sv.sessions.create({
-    gameTypeConfigKey: "my-game",
-    region: "NYC3",
-    friendlyName: `Match ${matchId}`,
-    idleTimeoutMinutes: 15 // stops itself 15 minutes after the last player leaves
-  });
-  // "Pending" until the server is up: wait until the game says it is ready (up to 5 minutes by default).
-  const ready = await sv.sessions.waitUntilReady(session.id);
-  return { sessionId: ready.id, connection: ready.connection ?? null };
+  return null;
 }
-// Send players to connection.host and connection.primaryPort. Not slaveIp and slavePort: slavePort is the room port
-// the server gave the session, which only games launched with {{slavePort}} or {{port}} listen on.
-
-// When the match is over:
-const { totalCost } = await sv.sessions.stop(sessionId); // credits billed for this session
 ```
 
-`waitUntilReady` polls the session with a growing interval (2 s, then up to 10 s) until it is Active and its game
-says it is ready (`ready: true`; a game with no ready signal is returned once its `readyDeadlineAt` passes, with
-`ready: false`; `{ waitForGameReady: false }` returns as soon as it is Active). It rejects with a `SessionWaitError`:
-`session_ended` (with `sessionStatus` and `stopReason`, e.g. `GAME_CRASH`) or `wait_timeout` (`timeoutMs`, default
-5 minutes), and honours `signal`.
+To pick the pool nearest the players: `sv.regions.nearest(playerIps)` ranks the regions the way region `AUTO` does
+(a public route: the SDK sends it without your API key; 120 requests a minute per address), and
+`sv.serverPools.list()` lists your organization's pools with their `region`, `status` and `autoClaim` (needs
+org:view_pools). `nearestPool()` in [examples/match-server.ts](examples/match-server.ts) puts the two together.
 
 Creating a session, stopping one and claiming a pool server are **never retried by the SDK** (a repeat could start or
 claim a second server). After a network error, look for the session with `sv.sessions.list()` before trying again.
@@ -113,8 +157,8 @@ claim a second server). After a network error, look for the session with `sv.ses
 A claim's `409` claims nothing, and the API tells its kinds apart only by the message: `poolClaimConflict(err)`
 answers `"no_warm_server"` ("No warm server available in this pool": start a session instead) or `"busy"` (the
 messages ending in "— retry": another claim was running, or the idle server could not take the session; trying the
-claim again shortly is safe), and null for any other error.
-
+claim again shortly is safe), and null for any other error. A claim's `ttlSeconds` is how long the server stays
+reserved for the claim before it is bound; it never ends the match (use `idleTimeoutMinutes` or `scheduledEndTime`).
 ### Verify a player's token on your game server
 
 The game client sends its player token when it connects; your server checks it **offline** against SplatterVault's
@@ -222,6 +266,68 @@ const { token, expiresAt, player } = await sv.players.signIn({ gameId: 42, exter
 // Send token to the game client. The same externalId is always the same player (player.id).
 ```
 
+## Browser games (wss://)
+
+A web page served over https may only open **secure** WebSockets (`wss://`), and a browser checks the server's
+certificate. SplatterVault gives each server of a game with **Browser players (secure WebSockets)** turned on (game
+console → your game → Configuration → Process Configuration) its own publicly trusted certificate **for its IP
+address**, and your game server terminates TLS itself: players connect straight to it, with nothing in between.
+The port players join on must carry TCP: in the game's Port Definitions, the `game` port's protocol is **TCP or
+Both**. A UDP-only join port gets no certificate and no `url`.
+
+**Your backend** starts or claims the match's server as above, waits for the URL and hands it to the players:
+
+```ts
+// A new server may wait a few minutes for its certificate: allow about six.
+const ready = await sv.sessions.waitUntilReady(session.id, { requireSecureUrl: true, timeoutMs: 360_000 });
+const url = connectionUrl(ready.connection)!; // "wss://203.0.113.10:8100"
+// → to each player of the match, with your own ticket; at the match's end: sv.sessions.stop(session.id)
+```
+
+- `connection.url` is `wss://<ip>:<port>` (the port players join on). It is an IP address on purpose (the
+  certificate is for the IP): use it as it is, and never build one from `host` and `primaryPort` yourself.
+  `connectionUrl()` answers it, or null.
+- It appears once the server has started the match's game **with** its certificate (the game got `SV_TLS_CERT_FILE`
+  and `SV_TLS_KEY_FILE`), and stays while that certificate is valid (`connection.tlsExpiresAt` says until when;
+  SplatterVault renews it every few days while the server runs). The answers of `sessions.create()` and
+  `serverPools.claim()` have no `url` yet: wait for it with `requireSecureUrl`.
+- A warm pool server is offered to claims (and auto-claim) only once its certificate is ready, so a claim stays a
+  matter of seconds. A new server gets its certificate while it installs your game and starts the game once it has
+  it: up to about two minutes, in rare cases up to about four and a half.
+- No `url` comes for a game without Browser players or with a UDP-only join port (`requireSecureUrl` then ends in
+  `wait_timeout`), nor while SplatterVault has browser-player support switched off for the platform. In the rare
+  case a server cannot get a certificate, it still runs, without TLS: its game is started without the variables and
+  the session never gets a `url`. Stop it and start another.
+
+**The game browsers connect to** imports `@splattervault/server/game-server` (no API client, no API key):
+
+```ts
+import { createServer } from "node:https";
+import { loadTls, watchTls } from "@splattervault/server/game-server";
+import { WebSocketServer } from "ws"; // or any WebSocket library that takes a Node.js server
+
+const server = createServer(loadTls()); // reads SV_TLS_CERT_FILE / SV_TLS_KEY_FILE: { cert, key }
+watchTls(server); // checks the files every minute; on renewal: server.setSecureContext({ cert, key })
+const wss = new WebSocketServer({ server });
+wss.on("connection", (socket, req) => { /* check your match ticket, then play */ });
+server.listen(port); // the port your launch arguments give the game ({{slavePort}}): connection.primaryPort
+```
+
+- `loadTls()` throws a `GameServerTlsError` (`tls_not_configured`) when the variables are not set, e.g. locally:
+  check with `tlsFiles()` first and serve plain `ws://` there, or pass `{ certFile, keyFile }` of your own.
+- `watchTls(server, { intervalMs, onReload, onError, secureContextOptions })` polls the files (`stat`, which follows
+  the symbolic link SplatterVault switches on renewal; `fs.watch` does not see that reliably) and installs a renewed
+  certificate for new connections; open connections are untouched. It never throws once started: a transient
+  failure (a file briefly unreadable, a renewal read half-way) goes to `onError`, the server keeps its certificate,
+  and it tries again. It returns a function that stops it. Pass the server's other TLS options
+  (`ciphers`, `minVersion`, ...) as `secureContextOptions`: `setSecureContext` replaces them all.
+- The key never leaves the server, and only your game process can read it. **Never bind port 80** in your game
+  server (even one that runs as root): SplatterVault uses the server's port 80 to renew the certificate, and a game
+  holding it makes renewals fail, so new players cannot connect once the certificate runs out.
+
+See [examples/browser-game-server.ts](examples/browser-game-server.ts) (https + ticket check, `ws` usage in comments)
+and [examples/match-server.ts](examples/match-server.ts) (the backend's side).
+
 ## Errors
 
 Every refusal is a `SplatterVaultError`:
@@ -260,7 +366,9 @@ operation's codes are listed in the [Studio API reference](https://splattervault
 
 Rate limits: the studio routes (player sign-in, player data, the store) answer `429 rate_limited` with `Retry-After`
 when a key or a player sends too much. The game-server session and billing routes set no rate limit of their own:
-they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer).
+they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` (public) is
+limited per calling address: its 429 has no code (`code` null, `status` 429) and `retryAfter` from the answer's
+`X-RateLimit-Reset`.
 
 ## Retries, timeouts and cancellation
 
@@ -271,7 +379,7 @@ The SDK sends a request again by itself only when that is **safe**, and only aft
 |---|---|---|
 | Every read (GET) | Player-data writes whose every op has `ifVersion` (see "When the answer is lost") | Creating, stopping, renaming, rescheduling or cancelling a session |
 | Store changes (same `Idempotency-Key` and body each time) | | Claiming a pool server |
-| Lookups (`playerData.resolve`, `playerData.getMany`) and `playerData.clear` | | Player-data writes without `ifVersion` (e.g. `inc`) |
+| Lookups (`playerData.resolve`, `playerData.getMany`, `regions.nearest`) and `playerData.clear` | | Player-data writes without `ifVersion` (e.g. `inc`) |
 | Imports (the same rows again change nothing) | | Studio sign-in, erasing a player, the Meta purchase check |
 
 A resent store change that meets `409 idempotency_conflict` can only be meeting its own first send still in progress
@@ -308,13 +416,16 @@ for await (const page of sv.playerData.erasedPlayerPages(savedCursor ? { cursor:
 
 ## On a SplatterVault game server
 
-A game process that SplatterVault starts gets a few session variables (never the server's own credentials):
+A game process that SplatterVault starts gets a few session variables (never the server's own credentials). The
+game process imports `@splattervault/server/game-server`, which holds no API client and needs no API key (the main
+entry exports `readSessionEnvironment` too):
 
 ```ts
-import { readSessionEnvironment } from "@splattervault/server";
+import { readSessionEnvironment, tlsFiles } from "@splattervault/server/game-server";
 
 const env = readSessionEnvironment(); // reads process.env
 // { onSplatterVault, sessionId, code, gameType, mode, serverName, friendlyName, buildChannel, slavePort }
+const tls = tlsFiles(); // { certFile, keyFile } for a game with Browser players, else null (see "Browser games")
 ```
 
 On a server of its own (a session you created), `sessionId` is the session's id. On a **pool** server `sessionId` is
@@ -332,14 +443,16 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 |---|---|
 | `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `rename`, `reschedule`, `cancelSchedule` |
 | `sv.sessions.subscription` | `create`, `list`, `stop`, `rename`, `reschedule`, `cancelSchedule` (subscription-billed) |
-| `sv.serverPools` | `claim` |
+| `sv.serverPools` | `claim`, `list` |
+| `sv.regions` | `nearest` |
 | `sv.games` | `getConfigurableArgs` |
 | `sv.billing` | `getCredits`, `getCreditStats`, `getOrgCredits`, `getOrgSubscriptions`, `getOrgCreditsById`, `getOrgSubscriptionById`, `getSubscriptions`, `getUsage` |
 | `sv.players` | `signIn`, `import`, `erase` |
 | `sv.playerData` | `resolve`, `get`, `update`, `clear`, `getMany`, `writeMany`, `getGameData`, `updateGameData`, `import`, `listErasedPlayers`, `erasedPlayerPages` |
 | `sv.store` | `getCatalog`, `getPlayer`, `getHistory`, `historyPages`, `grant`, `consume`, `purchase`, `updateItem`, `reverse`, `syncMetaPurchases`, `importCatalog`, `importHoldings` |
 | `sv` | `verifyPlayerToken` |
-| functions | `verifyPlayerToken`, `createPlayerTokenVerifier`, `readSessionEnvironment`, `newIdempotencyKey`, `poolClaimConflict` |
+| functions | `verifyPlayerToken`, `createPlayerTokenVerifier`, `readSessionEnvironment`, `newIdempotencyKey`, `poolClaimConflict`, `connectionUrl` |
+| `@splattervault/server/game-server` | `loadTls`, `watchTls`, `tlsFiles`, `readSessionEnvironment`, `GameServerTlsError` |
 
 Each method's documentation names its API operation (`@see POST /store/studio/players/{player}/grants`). Request and
 answer types (`ServerSession`, `StoreTxnResult`, `DataOp`, …) are exported, generated from the API's OpenAPI

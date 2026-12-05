@@ -780,6 +780,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/regions/nearest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rank regions for a group of players: { playerIps } (IPv4/IPv6, at most 32), by the rule of session create's region AUTO
+         * @description Ranks the regions for a group of players, by the rule of session create's region AUTO: send the players' addresses (playerIps), get the regions best first, then start the session (or claim from the pool) in the first one that sells your server size. Public: no credential needed. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After. The order can hint at where an address is (GeoLite2, city level). A region no AUTO pick may use (RIC1, and those held from AUTO) is never listed.
+         */
+        post: operations["regions.nearest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's server pools (personal or for an organization)
+         * @description The server pools of the organization an organization API key belongs to (it needs org:view_pools), newest first; for a person, their personal pools, or an organization's with organizationId (and permission to see its pools there). Claim from one with POST /server-pools/{id}/claim.
+         */
+        get: operations["serverPools.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/server-pools/{id}/claim": {
         parameters: {
             query?: never;
@@ -2758,7 +2798,7 @@ export interface components {
                 message?: string;
             }[];
         };
-        /** @description How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). */
+        /** @description How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser players connect to url (wss://) when it is present. */
         SessionConnection: {
             /** @description The address players connect to (a host name or an IP address). */
             host?: string | null;
@@ -2775,6 +2815,11 @@ export interface components {
                 port: number;
                 /** @description "tcp", "udp" or "both". */
                 protocol?: string;
+                /**
+                 * @description Browser players: the same `wss://` address as connection.url, on the primary port's entry only, once the room's game was started with the server's certificate. Absent otherwise.
+                 * @example wss://203.0.113.10:8100
+                 */
+                url?: string;
             }[];
             /** @description The password players type to join (the session code), or null. */
             password?: string | null;
@@ -2799,6 +2844,16 @@ export interface components {
                 summary?: string | null;
                 steps?: string[];
             } | null;
+            /**
+             * @description Browser players (secure WebSockets): `wss://<server IPv4>:<primaryPort>`, the address a browser game connects to. Only for a game with browser players switched on (game console: processConfig.browserTls.enabled), and only once the server started this session's game with its publicly trusted certificate for its IP address (the server gets the certificate itself and renews it on its own). Never in the answer that creates or claims the session: wait until the session is ready, then read it from GET /game-sessions/{id} before handing it to players. Always the IP, never a host name (the certificate names the IP). Absent otherwise (a server that could not get a certificate runs the session without one), while primaryPort is null, and once the session has ended.
+             * @example wss://203.0.113.10:8100
+             */
+            url?: string;
+            /**
+             * Format: date-time
+             * @description With url only: when the certificate the session's game uses expires. The server renews it well before then, and this time moves with the renewal.
+             */
+            tlsExpiresAt?: string;
         } & {
             [key: string]: unknown;
         };
@@ -2888,7 +2943,7 @@ export interface components {
             scheduledStartTime?: string;
             /** Format: date-time */
             scheduledEndTime?: string;
-            /** @description One of the game's server sizes (the game's default when left out). A size whose disk is smaller than the game's server image is refused with 400 before anything is created or charged: it could never start the game. */
+            /** @description One of the game's server sizes (the game's default when left out). A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game. */
             serverSizeId?: number;
             /** @description Bill the organization (an organization API key fills it in). */
             organizationId?: number;
@@ -2931,17 +2986,124 @@ export interface components {
             message: string;
             session: components["schemas"]["ServerSession"];
         };
+        /** @description Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region, server size and build. */
         PoolClaimRequest: {
+            /** @description The session's name, shown to players. Offensive language is refused (400) for a person; an organization API key is not filtered. */
             friendlyName?: string;
+            /** @description The game mode the server launches the room with (the game's launch arguments read it). Default "default". */
             mode?: string;
-            /** @description Release the server after this many seconds. */
+            /** @description Stop the session after this many minutes with no network connections (5-1440); the server then goes back to the pool. Null or left out: never stopped for being idle. Anything else is 400 and nothing is claimed. */
+            idleTimeoutMinutes?: number | null;
+            /**
+             * Format: date-time
+             * @description Stop the session at this time (and the server goes back to the pool). A value that is not a date is ignored: no automatic stop.
+             */
+            scheduledEndTime?: string | null;
+            /** @description A launch preset of this game (game console) to start from: its launch argument, config file and environment overrides, under argOverrides and configFileOverrides. 404 when it does not exist, 403 when you may not use it, 400 when it belongs to another game; nothing is claimed then. */
+            presetId?: number | null;
+            /** @description Launch argument values, flag: value (values are sent as text), checked against the game's configurable arguments (GET /game-types/{id}/configurable-args): 400 and nothing claimed when one is not allowed. Layered over the pool's own overrides and the preset's. */
+            argOverrides?: {
+                [key: string]: string;
+            };
+            /** @description Config file values, { templateId: { fieldKey: value } }, checked against the game's config file templates; each value must be one line. 400 and nothing claimed otherwise. */
+            configFileOverrides?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** @description Stop the session when the game process exits. */
+            autoDestroyOnProcessExit?: boolean;
+            /** @description List the session as live (spectators can find it). */
+            isLive?: boolean;
+            /** @description Show how to join (connection) to anyone who can see the session while it is live. */
+            shareConnectionInfo?: boolean;
+            /** @description A stream link shown with a live session. */
+            streamUrl?: string;
+            /** @description Share the session (read only) once it starts: with these share groups, teams and users. Best effort: a share that fails never undoes the claim. An organization API key cannot share sessions: ignored for one. */
+            shareTargets?: {
+                groupIds?: number[];
+                teamIds?: number[];
+                userIds?: number[];
+            };
+            /** @description For a person claiming from an organization's pool: the organization the preset check (presetId) runs in. An organization API key always acts for its own organization (ignored). */
+            organizationId?: number;
+            /** @description How long the server stays reserved for this claim while the request runs (default 3600). The reservation lasts only until the session is created: a successful claim starts the session in the same request (the server goes live at once), so ttlSeconds never ends, shortens or limits a match. To end it, stop the session (or set scheduledEndTime or idleTimeoutMinutes). */
             ttlSeconds?: number;
         };
         PoolClaimAnswer: {
             sessionId: number;
             serverInstanceId: number;
-            /** @description Null until the server is reachable. For a game launched with the room port ({{slavePort}}), primaryPort is null here: the server has not started the room yet. Wait until the session is ready, then read it from GET /game-sessions/{id}. */
+            /** @description Null until the server is reachable. For a game launched with the room port ({{slavePort}}), primaryPort is null here: the server has not started the room yet. Wait until the session is ready, then read it from GET /game-sessions/{id}. Browser players: url (wss://) is never in this answer: it appears once the room's game was started with the server's certificate, so wait until the session is ready and read it from GET /game-sessions/{id} too. */
             connection: components["schemas"]["SessionConnection"] | null;
+        };
+        /** @description A server pool: warm servers of one game in one region, claimed with POST /server-pools/{id}/claim. Other fields may be present. */
+        ServerPool: {
+            id: number;
+            name: string;
+            description?: string | null;
+            /** @description Who created the pool. */
+            ownerUserId?: number;
+            /** @description The organization that owns (and pays for) the pool; null for a personal pool. */
+            ownerOrganizationId?: number | null;
+            /** @description The pool's game. */
+            gameTypeConfigId: number;
+            /**
+             * @description The region its servers run in.
+             * @example NYC3
+             */
+            region: string;
+            /** @description Its servers' size; null: the game's default size. */
+            serverSizeId?: number | null;
+            /**
+             * @description "draft", "active", "paused", "budget_exhausted" or "archived". Only an active pool can be claimed from.
+             * @example active
+             */
+            status: string;
+            /**
+             * @description "live" (real servers) or "dry_run" (simulated: no server to claim).
+             * @example live
+             */
+            provisioningMode?: string;
+            /** @description "fixed" (fixedCount warm servers) or "autoscale" (between minInstances and maxInstances). */
+            sizingMode?: string;
+            fixedCount?: number;
+            minInstances?: number;
+            maxInstances?: number;
+            /** @description Session create (POST /credits/sessions) for this game, size and region takes a warm server from this pool when one is free. */
+            autoClaim?: boolean;
+            /** @description Other accounts may claim this pool's warm servers (the claimer pays while claimed). */
+            shared?: boolean;
+            /** @description Warm servers keep the game running, ready for an instant claim. */
+            warmStart?: boolean;
+            /** @description The build its servers run, when pinned. */
+            buildId?: number | null;
+            /** @description Credits per minute the pool's running servers cost right now. */
+            liveBurnPerMinute?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        NearestRegionsRequest: {
+            /** @description The players' public addresses (IPv4 or IPv6), at most 32; never stored or logged. Duplicates count (several players behind one address). An address that is not IPv4 or IPv6 is 400. Left out or empty: ranked from your own address. */
+            playerIps?: string[];
+        };
+        NearestRegionsAnswer: {
+            /** @description Every region session create's region AUTO may pick, best first: the smallest mean distance to the players placed, ties broken by the smaller distance to the farthest one. Only the order is given (no distances). */
+            regions: {
+                /**
+                 * @description The region code to send as region.
+                 * @example NYC3
+                 */
+                slug: string;
+                name: string;
+            }[];
+            /** @description "players" (ranked for the players placed), "requester" (none placed: ranked for your own address) or "none" (neither placed: the regions' list order). */
+            basis: string;
+            /** @description How many of playerIps were placed. */
+            playersLocated: number;
         };
         /** @description The fields the Unity SDK reads; others may be present. An organization API key reads its organization's balance (id 0, user, createdAt and updatedAt null). */
         CreditBalance: {
@@ -8211,6 +8373,130 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["StudioError"];
+                };
+            };
+        };
+    };
+    "regions.nearest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NearestRegionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearestRegionsAnswer"];
+                };
+            };
+            /** @description playerIps is not an array of at most 32 IPv4 or IPv6 addresses. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "serverPools.list": {
+        parameters: {
+            query?: {
+                /** @description For a person: one of your organizations. An organization API key reads its own (another organization's id is 403). */
+                organizationId?: number;
+            };
+            header?: {
+                /** @description The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerPool"][];
+                };
+            };
+            /** @description Not modified: If-None-Match matched the ETag. */
+            304: {
+                headers: {
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or the credential is not valid */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
                 };
             };
         };

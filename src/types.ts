@@ -27,6 +27,11 @@ export type CancelScheduleAnswer = Schemas["CancelScheduleAnswer"];
 export type LaunchArgument = Schemas["LaunchArgument"];
 export type PoolClaimRequest = Schemas["PoolClaimRequest"];
 export type PoolClaimAnswer = Schemas["PoolClaimAnswer"];
+export type ServerPool = Schemas["ServerPool"];
+export type NearestRegionsRequest = Schemas["NearestRegionsRequest"];
+export type NearestRegionsAnswer = Schemas["NearestRegionsAnswer"];
+/** Filters of `serverPools.list()`. */
+export type ListServerPoolsQuery = Query<"serverPools.list">;
 /** Filters of `sessions.list()` and `sessions.subscription.list()`. */
 export type ListSessionsQuery = Query<"sessions.listCredit">;
 /** Filters of `sessions.listMine()`. */

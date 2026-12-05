@@ -26,6 +26,8 @@ const dataEntry = { value: 10, version: 3, sizeBytes: 2, updatedAt: "2026-11-15T
 
 interface Case {
   method: keyof typeof SURFACE;
+  /** A public route: sent without the API key. */
+  public?: true;
   call: (sv: SplatterVault) => Promise<unknown>;
   http: string;
   /** Expected URL after the base URL. */
@@ -138,6 +140,22 @@ const CASES: Case[] = [
     url: "/server-pools/12/claim",
     body: { friendlyName: "Ranked #88", mode: "Ranked", ttlSeconds: 3600 },
     reply: ok({ sessionId: 4300, serverInstanceId: 77, connection: { host: "203.0.113.9", primaryPort: 7777, code: "QWER" } })
+  },
+  {
+    method: "serverPools.list",
+    call: (sv) => sv.serverPools.list(),
+    http: "GET",
+    url: "/server-pools",
+    reply: ok([{ id: 12, name: "NYC warm", gameTypeConfigId: 9, region: "NYC3", status: "active", autoClaim: true }])
+  },
+  {
+    method: "regions.nearest",
+    call: (sv) => sv.regions.nearest(["198.51.100.23", "2001:db8::1"]),
+    http: "POST",
+    url: "/regions/nearest",
+    public: true,
+    body: { playerIps: ["198.51.100.23", "2001:db8::1"] },
+    reply: ok({ regions: [{ slug: "NYC3", name: "New York 3" }, { slug: "TOR1", name: "Toronto 1" }], basis: "players", playersLocated: 2 })
   },
   {
     method: "games.getConfigurableArgs",
@@ -437,7 +455,7 @@ describe("every client method", () => {
       expect(OPERATIONS[opId].method).toBe(fromSpec.method);
       expect(new URL(req.url).pathname.replace(/^\/rest/, "")).toMatch(templateRe(fromSpec.path));
       // Headers.
-      expect(req.headers["x-api-key"]).toBe(KEY);
+      expect(req.headers["x-api-key"]).toBe(c.public ? undefined : KEY);
       expect(req.headers["accept"]).toBe("application/json");
       expect(req.headers["user-agent"]).toMatch(/^splattervault-server-node\/\d+\.\d+\.\d+ node\/v\d+/);
       expect(req.headers["authorization"]).toBeUndefined();

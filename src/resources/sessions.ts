@@ -1,3 +1,4 @@
+import { connectionUrl } from "../connection.js";
 import { SplatterVaultError } from "../core/errors.js";
 import { type HttpClient, type RequestOptions, sleep } from "../core/http.js";
 import { intInRange, MAX_TIMER_MS } from "../core/validate.js";
@@ -7,10 +8,12 @@ import type {
   GetSessionQuery,
   LaunchArgument,
   ListMySessionsQuery,
+  ListServerPoolsQuery,
   ListSessionsQuery,
   PoolClaimAnswer,
   PoolClaimRequest,
   RescheduleSessionRequest,
+  ServerPool,
   ServerSession,
   StopCreditSessionAnswer
 } from "../types.js";
@@ -39,6 +42,19 @@ export interface WaitUntilReadyOptions {
    * false: return as soon as the session is Active (the Unity SDK's `WaitForServerReady` default).
    */
   waitForGameReady?: boolean;
+  /**
+   * true: also wait until players can be sent to the session: its `connection` has a `host` and a `primaryPort` (the
+   * port players join on). For a game launched with the room port (`{{slavePort}}` or `{{port}}`) the port is known
+   * only once the server has started the room, which on a claimed pool server is after the claim. Default false.
+   */
+  waitForConnection?: boolean;
+  /**
+   * true: also wait until the connection has a `url` (`wss://<ip>:<port>`, the address browsers connect to; see
+   * {@link connectionUrl}). Implies `waitForConnection`. Only a game with Browser players (secure WebSockets) turned
+   * on gets a url, once its server has started the room's game with its certificate (never in the create or claim
+   * answer): for any other game, or a room started without a certificate, the wait ends in `wait_timeout`.
+   */
+  requireSecureUrl?: boolean;
   /** Stops waiting (and any read under way): rejects with code `aborted`. */
   signal?: AbortSignal;
   /** Called with each session read, e.g. to show progress. */
@@ -83,12 +99,29 @@ export class SessionWaitError extends Error {
 const MAX_POLL_INTERVAL_MS = 10_000;
 const MAX_CONSECUTIVE_POLL_FAILURES = 3;
 
-/** Ready to hand to players: Active, and (when asked) the game said ready, or has no readiness fields, or its deadline passed. */
-function isReady(session: ReadySession, waitForGameReady: boolean, nowMs: number): boolean {
-  if (session.status !== "Active") return false;
-  if (!waitForGameReady || session.ready === true || session.ready === undefined) return true;
+/** The game said ready, or has no readiness fields (an older API), or its ready deadline passed. */
+function gameReady(session: ReadySession, nowMs: number): boolean {
+  if (session.ready === true || session.ready === undefined) return true;
   const deadline = session.readyDeadlineAt ? Date.parse(session.readyDeadlineAt) : Number.NaN;
   return Number.isFinite(deadline) && nowMs >= deadline;
+}
+
+interface ReadyRule {
+  waitForGameReady: boolean;
+  waitForConnection: boolean;
+  requireSecureUrl: boolean;
+}
+
+/** What the session still lacks to be handed to players (null: nothing, it is ready). */
+function stillWaitingFor(session: ReadySession, rule: ReadyRule, nowMs: number): string | null {
+  if (session.status !== "Active") return "not Active yet";
+  if (rule.waitForGameReady && !gameReady(session, nowMs)) return "game not ready yet";
+  const connection = session.connection;
+  if (rule.waitForConnection && (connection?.host == null || connection.primaryPort == null)) return "no connection port yet";
+  if (rule.requireSecureUrl && connectionUrl(connection) === null) {
+    return "no wss:// url yet: is Browser players (secure WebSockets) turned on for this game?";
+  }
+  return null;
 }
 
 /**
@@ -199,25 +232,35 @@ export class Sessions {
    * (`ready: true`); a game with no ready signal is returned once its `readyDeadlineAt` (server up + 300 s) passes,
    * with `ready: false`. The counterpart of the Unity SDK's `WaitForServerReady`.
    *
+   * `{ waitForConnection: true }` also waits until the session's `connection` has the host and port players join on
+   * (a claimed pool server running a room-port game learns its port after the claim), and `{ requireSecureUrl: true }`
+   * until it has the `wss://` url browsers connect to (a game with Browser players turned on; see {@link connectionUrl}).
+   *
    * Rejects with a {@link SessionWaitError}: `session_ended` as soon as the session is `Not Active` (see its
-   * `stopReason`), or `wait_timeout` after `timeoutMs` (default five minutes). A read that fails transiently is
-   * tolerated twice in a row; any other refusal (e.g. 404) rejects at once. An aborted `signal` rejects with a
-   * `SplatterVaultError` of code `aborted`.
+   * `stopReason`), or `wait_timeout` after `timeoutMs` (default five minutes; the message says what was still
+   * missing). A read that fails transiently is tolerated twice in a row; any other refusal (e.g. 404) rejects at
+   * once. An aborted `signal` rejects with a `SplatterVaultError` of code `aborted`.
    *
    * ```ts
-   * const session = await sv.sessions.create({ gameTypeConfigKey: "my-game", region: "NYC3" });
-   * const ready = await sv.sessions.waitUntilReady(session.id);
-   * console.log(ready.connection?.host, ready.connection?.primaryPort);
+   * const session = await sv.sessions.create({ gameTypeConfigKey: "my-game", region: "AUTO", playerIps });
+   * const ready = await sv.sessions.waitUntilReady(session.id, { waitForConnection: true });
+   * console.log(ready.connection?.host, ready.connection?.primaryPort, connectionUrl(ready.connection));
    * ```
    */
   async waitUntilReady(sessionId: SessionId, options: WaitUntilReadyOptions = {}): Promise<ReadySession> {
     const timeoutMs = intInRange(options.timeoutMs ?? 300_000, "timeoutMs", 1, MAX_TIMER_MS);
     let interval = intInRange(options.intervalMs ?? 2_000, "intervalMs", 250, 60_000);
     const maxInterval = Math.max(MAX_POLL_INTERVAL_MS, interval);
-    const waitForGameReady = options.waitForGameReady !== false;
+    const requireSecureUrl = options.requireSecureUrl === true;
+    const rule: ReadyRule = {
+      waitForGameReady: options.waitForGameReady !== false,
+      waitForConnection: options.waitForConnection === true || requireSecureUrl,
+      requireSecureUrl
+    };
     const signal = options.signal;
     const giveUpAt = Date.now() + timeoutMs;
     let last: ReadySession | null = null;
+    let lastMissing: string | null = null;
     let failures = 0;
     for (;;) {
       const remaining = giveUpAt - Date.now();
@@ -233,7 +276,8 @@ export class Sessions {
           const reason = session.stopReason ? ` (stop reason: ${session.stopReason})` : "";
           throw new SessionWaitError("session_ended", sessionId, session, `session ${sessionId} ended before it was ready${reason}`);
         }
-        if (isReady(session, waitForGameReady, Date.now())) return session;
+        lastMissing = stillWaitingFor(session, rule, Date.now());
+        if (lastMissing === null) return session;
       } catch (err) {
         if (!(err instanceof SplatterVaultError) || err.code === "aborted") throw err;
         // A transient failure (after the SDK's own retries) is tolerated a couple of times; anything else is real.
@@ -241,7 +285,8 @@ export class Sessions {
       }
       const left = giveUpAt - Date.now();
       if (left <= 0) {
-        const state = last ? ` (last status: ${last.status}${last.status === "Active" && waitForGameReady ? ", game not ready yet" : ""})` : "";
+        const detail = last?.status === "Active" && lastMissing !== null ? `, ${lastMissing}` : "";
+        const state = last ? ` (last status: ${last.status}${detail})` : "";
         throw new SessionWaitError("wait_timeout", sessionId, last, `session ${sessionId} was not ready within ${timeoutMs} ms${state}`);
       }
       try {
@@ -341,10 +386,24 @@ export class ServerPools {
   constructor(private readonly http: HttpClient) {}
 
   /**
+   * Your organization's server pools (with an organization API key, which needs org:view_pools), newest first: each
+   * one's game (`gameTypeConfigId`), `region`, `status` (only an `active` pool can be claimed from) and `autoClaim`
+   * (a session create for that game, size and region takes a warm server from it by itself). To claim for players,
+   * pick the pool in the best region of `regions.nearest(playerIps)`.
+   * @see GET /server-pools (`serverPools.list`)
+   */
+  list(query?: ListServerPoolsQuery, options?: RequestOptions): Promise<ServerPool[]> {
+    return this.http.call("serverPools.list", { query, options });
+  }
+
+  /**
    * Claims a warm server from pool `poolId` for a match: answers the new session's id, the pool instance and its
    * `connection` (null until reachable). For a game launched with the room port (`{{slavePort}}` or `{{port}}`),
-   * `connection.primaryPort` is null in this answer, because the server starts the room after the claim: wait with
-   * {@link Sessions.waitUntilReady} and use the session's `connection`. Needs a key holding org:manage_pools (with an
+   * `connection.primaryPort` (and a browser game's `url`) is null in this answer, because the server starts the room
+   * after the claim: wait with {@link Sessions.waitUntilReady} (`{ waitForConnection: true }`) and use the session's
+   * `connection`. The body takes the match's own settings (`argOverrides`, `configFileOverrides`, `presetId`,
+   * `idleTimeoutMinutes`, `scheduledEndTime`, `autoDestroyOnProcessExit`, ...); `ttlSeconds` only bounds the
+   * reservation while the claim runs and never ends the match. Needs a key holding org:manage_pools (with an
    * organization API key).
    *
    * Never retried by the SDK: a repeat after a lost answer could claim a second server. A `409` claimed nothing:

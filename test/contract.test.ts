@@ -1,5 +1,7 @@
 // The contract between this SDK and the Studio API description (openapi/studio-api.json): every operation a studio's
 // backend calls with its organization API key has exactly one client method, and every client method is one of them.
+// Since 0.2.0 the SDK also calls public operations a studio backend needs (PUBLIC_SDK_OPS: no credential, sent without
+// the key); every other public or player-token operation belongs to game clients.
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -29,26 +31,41 @@ const specOps = Object.entries(spec.paths).flatMap(([path, item]) =>
 );
 const orgKeyOps = specOps.filter((op) => (op.security ?? []).some((s) => "orgApiKey" in s));
 
+/** The public operations (`security: []`) the SDK calls for a studio backend. */
+const PUBLIC_SDK_OPS = ["regions.nearest"];
+const publicOps = specOps.filter((op) => PUBLIC_SDK_OPS.includes(op.operationId));
+const sdkOps = [...orgKeyOps, ...publicOps];
+
 describe("contract with openapi/studio-api.json", () => {
   it("every orgApiKey operation is in a server tag (none is left out by the tag filter)", () => {
     const outside = orgKeyOps.filter((op) => !(op.tags ?? []).some((t) => SERVER_TAGS.includes(t)));
     expect(outside.map((op) => op.operationId)).toEqual([]);
   });
 
-  it("OPERATIONS holds exactly the orgApiKey operations", () => {
-    const fromSpec = orgKeyOps.map((op) => op.operationId).sort();
+  it("OPERATIONS holds exactly the orgApiKey operations and the public ones the SDK calls", () => {
+    const fromSpec = sdkOps.map((op) => op.operationId).sort();
     expect(Object.keys(OPERATIONS).sort()).toEqual(fromSpec);
   });
 
+  it("the public operations are public in the description, and only they are sent without the API key", () => {
+    expect(publicOps.map((op) => op.operationId).sort()).toEqual([...PUBLIC_SDK_OPS].sort());
+    for (const op of publicOps) expect({ id: op.operationId, security: op.security }).toEqual({ id: op.operationId, security: [] });
+    const keyless = Object.entries(OPERATIONS)
+      .filter(([, op]) => "public" in op)
+      .map(([id]) => id)
+      .sort();
+    expect(keyless).toEqual([...PUBLIC_SDK_OPS].sort());
+  });
+
   it("each operation's method and path match the description", () => {
-    for (const op of orgKeyOps) {
+    for (const op of sdkOps) {
       const mine = OPERATIONS[op.operationId as keyof typeof OPERATIONS];
       expect({ id: op.operationId, method: mine.method, path: mine.path }).toEqual({ id: op.operationId, method: op.method, path: op.path });
     }
   });
 
   it("exactly the operations that take an Idempotency-Key send one", () => {
-    for (const op of orgKeyOps) {
+    for (const op of sdkOps) {
       const takesKey = (op.parameters ?? []).some((p) => p.in === "header" && p.name.toLowerCase() === "idempotency-key");
       const mine = OPERATIONS[op.operationId as keyof typeof OPERATIONS];
       expect({ id: op.operationId, sendsKey: mine.retry === "idempotency-key" }).toEqual({ id: op.operationId, sendsKey: takesKey });
@@ -89,6 +106,7 @@ describe("contract with openapi/studio-api.json", () => {
     // Each one is quoted in src/operations.ts: lookups, imports ("the same rows again change nothing"), clearing data.
     expect(safeWrites).toEqual([
       "playerAuth.studio.importPlayers",
+      "regions.nearest",
       "store.studio.importCatalog",
       "store.studio.importHoldings",
       "studioData.clearPlayerData",

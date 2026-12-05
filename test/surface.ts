@@ -17,6 +17,8 @@ export const SURFACE: Record<string, OperationId> = {
   "sessions.subscription.reschedule": "sessions.rescheduleSubscription",
   "sessions.subscription.cancelSchedule": "sessions.cancelScheduledSubscription",
   "serverPools.claim": "serverPools.claim",
+  "serverPools.list": "serverPools.list",
+  "regions.nearest": "regions.nearest",
   "games.getConfigurableArgs": "games.getConfigurableArgs",
 
   "billing.getCredits": "billing.getCredits",
@@ -64,4 +66,4 @@ export const HELPERS: Record<string, OperationId> = {
 };
 
 /** The client's resource namespaces (nested ones with a dot). */
-export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "games", "billing", "players", "playerData", "store"];
+export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "regions", "games", "billing", "players", "playerData", "store"];

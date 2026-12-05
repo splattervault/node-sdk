@@ -21,7 +21,8 @@ const files = packed.files.map((f) => f.path).sort();
 const allowed = (p) => p.startsWith("dist/") || ["package.json", "README.md", "CHANGELOG.md", "LICENSE"].includes(p);
 const stray = files.filter((p) => !allowed(p));
 if (stray.length) throw new Error(`the tarball holds files it should not: ${stray.join(", ")}`);
-for (const need of ["dist/index.js", "dist/index.cjs", "dist/index.d.ts", "dist/index.d.cts", "README.md", "LICENSE", "CHANGELOG.md"]) {
+const entries = ["index", "game-server"].flatMap((e) => [`dist/${e}.js`, `dist/${e}.cjs`, `dist/${e}.d.ts`, `dist/${e}.d.cts`]);
+for (const need of [...entries, "README.md", "LICENSE", "CHANGELOG.md"]) {
   if (!files.includes(need)) throw new Error(`the tarball lacks ${need}`);
 }
 console.log(`tarball ${packed.filename}: ${files.length} files, ${packed.size} bytes packed`);

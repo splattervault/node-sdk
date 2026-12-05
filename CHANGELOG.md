@@ -4,6 +4,67 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [0.2.0] - 2026-12-05
+
+Browser games (`wss://`) and matches near their players. Follows the Studio API description with secure WebSocket
+connection details, the full pool-claim body, `GET /server-pools` and `POST /regions/nearest`.
+
+### Added
+
+- **Browser games.** `connectionUrl(connection)` answers a session's `wss://<ip>:<port>` (`connection.url`) or null; it
+  never builds a URL itself (the certificate is for the server's IP, and only SplatterVault knows when it holds a
+  valid one). `sessions.waitUntilReady(id, { waitForConnection: true })` also waits until the connection has its
+  `host` and `primaryPort` (a claimed pool server running a room-port game learns its port after the claim), and
+  `{ requireSecureUrl: true }` until it has its `url`. A `wait_timeout` message now says what was still missing.
+- **`@splattervault/server/game-server`**, a second entry for the game process (no API client, no API key, no
+  dependencies): `loadTls()` reads `SV_TLS_CERT_FILE` / `SV_TLS_KEY_FILE` into `{ cert, key }` for
+  `https.createServer()` (a `GameServerTlsError` `tls_not_configured`, `tls_unreadable` or `tls_invalid` otherwise);
+  `watchTls(server, { intervalMs, onReload, onError, secureContextOptions })` polls the files (the renewal switches a
+  symbolic link, which `fs.watch` misses) and calls `server.setSecureContext()` with each renewed certificate, never
+  throwing on a transient failure (it keeps the certificate it has and tries again), and returns a stop function;
+  `tlsFiles()` answers the two paths or null; `readSessionEnvironment()` is exported here too. Like the main entry,
+  its `import` and `require` load one copy.
+- `serverPools.list()` (`GET /server-pools`, org:view_pools): your organization's pools with their `region`, `status`
+  and `autoClaim`.
+- `regions.nearest(playerIps)` (`POST /regions/nearest`): the regions ranked for a match's players, the rule region
+  `AUTO` uses. A public route: the SDK sends it **without** the API key (new `public` flag on `OPERATIONS` entries);
+  `MAX_PLAYER_IPS` (32) is checked before sending. Retried like a lookup.
+- Types `ServerPool`, `NearestRegionsRequest`, `NearestRegionsAnswer`, `ListServerPoolsQuery`.
+
+### Changed (types, from the API description)
+
+- `SessionConnection` gains `url` and `tlsExpiresAt` (and the primary port's `ports` entry its `url`). The url
+  appears once the server has started the match's game with its certificate, so the answers of `sessions.create()`
+  and `serverPools.claim()` (`PoolClaimAnswer.connection`) have none yet: wait with `requireSecureUrl`.
+- `PoolClaimRequest` lists every field the claim accepts: `idleTimeoutMinutes`, `scheduledEndTime`, `presetId`,
+  `argOverrides`, `configFileOverrides`, `autoDestroyOnProcessExit`, `isLive`, `shareConnectionInfo`, `streamUrl`,
+  `shareTargets`, `organizationId`; `ttlSeconds` is described correctly (how long the server stays reserved while the
+  claim runs; it never ends a match). Code that passed these fields with a cast can drop it.
+- `CreateCreditSessionRequest.serverSizeId`'s description (no type change).
+
+### Changed
+
+- **Node.js 20 or later** (`engines` `>=20`; was 18, which is past its end of life). CI runs Node 20, 22, 24 and 26;
+  the build targets Node 20.
+- The 429 of the API's per-address rate limiter (`{ success: false, error: "<sentence>" }`, `X-RateLimit-Reset`, no
+  `Retry-After`) is read as a message, not a code (`code` null), and `retryAfter` comes from `X-RateLimit-Reset`.
+
+### Documentation
+
+- README: "Give a match a dedicated server" now starts the session near the players (region `AUTO` + `playerIps`,
+  which also takes a warm server from your auto-claim pools in that region), passes your own match ticket as a launch
+  argument, waits with `waitForConnection`, sets `idleTimeoutMinutes` / `scheduledEndTime` as safety stops and stops
+  the session at the match's end; claiming a pool yourself is its own part. New "Browser games (wss://)" section:
+  the join port must be TCP or Both (a UDP-only one gets no certificate and no `url`); never bind port 80 in your
+  game server (the server renews its certificate on it); the url appears when the server starts the match's game
+  with its certificate, not in a create or claim answer; a warm pool server is offered once its certificate is ready,
+  and a new server waits up to about two minutes for it (in rare cases about four and a half), so the README
+  waits with `requireSecureUrl` and a six-minute `timeoutMs`.
+- `examples/match-server.ts` (claim-or-create, `nearestPool()` from `regions.nearest` + `serverPools.list`, browser
+  URL, `endMatch`) and a new `examples/browser-game-server.ts` (https + `loadTls` / `watchTls`, a match-ticket check
+  that answers a refused request with an empty `403`, `ws` shown in comments: the SDK has no dependencies). Both are
+  exercised by the tests.
+
 ## [0.1.2] - 2026-11-16
 
 Where players join a session. Types and documentation only: no code change, and nothing that worked before changes.

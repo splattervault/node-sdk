@@ -11,14 +11,17 @@ export interface OperationSpec {
   timeoutMs?: number;
   /** A POST that only reads (it never changes anything, so its outcome is never unknown). GETs are reads anyway. */
   read?: true;
+  /** A public route (`security: []` in the description): sent WITHOUT the API key, which it does not need. */
+  public?: true;
 }
 
 const SLOW = 60_000;
 const IMPORT = 120_000;
 
 /**
- * Every operation of the Studio API this SDK calls with an organization API key, by its `operationId`. The contract
- * test checks this table against `openapi/studio-api.json` in both directions.
+ * Every operation of the Studio API this SDK calls, by its `operationId`: each one an organization API key may call,
+ * and the public ones a studio backend uses (`public`, sent without the key). The contract test checks this table
+ * against `openapi/studio-api.json` in both directions.
  */
 export const OPERATIONS = {
   // ── Game-server sessions ───────────────────────────────────────────────────────────────────────────────────────
@@ -42,6 +45,9 @@ export const OPERATIONS = {
   "sessions.get": { method: "GET", path: "/game-sessions/{id}", retry: "safe" },
   "games.getConfigurableArgs": { method: "GET", path: "/game-types/{id}/configurable-args", retry: "safe" },
   "serverPools.claim": { method: "POST", path: "/server-pools/{id}/claim", retry: "never", timeoutMs: SLOW },
+  "serverPools.list": { method: "GET", path: "/server-pools", retry: "safe" },
+  // Public (no credential), "Ranks the regions": a lookup only.
+  "regions.nearest": { method: "POST", path: "/regions/nearest", retry: "safe", read: true, public: true },
 
   // ── Billing ────────────────────────────────────────────────────────────────────────────────────────────────────
   "billing.getCredits": { method: "GET", path: "/credits", retry: "safe" },

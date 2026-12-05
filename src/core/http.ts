@@ -4,6 +4,7 @@ import { OPERATIONS, type OperationId } from "../operations.js";
 import {
   NOT_APPLIED_STATUSES,
   OUTCOME_UNKNOWN_STATUSES,
+  parseRateLimitReset,
   parseRetryAfter,
   readErrorBody,
   SDK_ERROR_CODES,
@@ -180,7 +181,8 @@ export class HttpClient {
     if (names.includes("if-none-match") && !names.includes("cache-control")) headers["Cache-Control"] = "max-age=0";
     headers["Accept"] = "application/json";
     headers["User-Agent"] = this.#config.userAgent;
-    headers["X-API-Key"] = this.#config.apiKey;
+    // A public route gets no key: it needs none, and the key goes nowhere it is not needed.
+    if (!("public" in op)) headers["X-API-Key"] = this.#config.apiKey;
     let body: string | undefined;
     if (input.body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -336,7 +338,9 @@ export class HttpClient {
       code: read.code,
       message: `${label} (HTTP ${answer.status}): ${sentence}`,
       details: read.details,
-      retryAfter: parseRetryAfter(answer.headers.get("retry-after")),
+      retryAfter:
+        parseRetryAfter(answer.headers.get("retry-after")) ??
+        (answer.status === 429 ? parseRateLimitReset(answer.headers.get("x-ratelimit-reset")) : null),
       requestId: answer.headers.get("x-request-id"),
       errorName: read.errorName,
       errors: read.errors,

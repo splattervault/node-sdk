@@ -13,11 +13,22 @@ function token(privateKey, kid, now) {
   return `${input}.${sign(null, Buffer.from(input), privateKey).toString("base64url")}`;
 }
 
-module.exports = async function run(sdk, label) {
-  const { SplatterVault, SplatterVaultError, PlayerTokenError, verifyPlayerToken, readSessionEnvironment, SDK_VERSION, OPERATIONS } = sdk;
+// The game-server entry (@splattervault/server/game-server): no API client, TLS helpers that refuse clearly.
+function checkGameServer(gs, label) {
+  assert.deepEqual(Object.keys(gs).filter((k) => k !== "default" && k !== "__esModule").sort(), [
+    "GameServerTlsError", "TLS_CERT_FILE_ENV", "TLS_KEY_FILE_ENV", "loadTls", "readSessionEnvironment", "tlsFiles", "watchTls"
+  ], `${label}: game-server exports`);
+  assert.equal(gs.tlsFiles({}), null);
+  assert.throws(() => gs.loadTls({ env: {} }), (e) => e instanceof gs.GameServerTlsError && e.code === "tls_not_configured");
+  assert.equal(gs.readSessionEnvironment({ SESSION_ID: "7", CODE: "AB", GAME_TYPE: "PPG" }).sessionId, 7);
+}
+
+module.exports = async function run(sdk, label, gameServer) {
+  checkGameServer(gameServer, label);
+  const { SplatterVault, SplatterVaultError, PlayerTokenError, verifyPlayerToken, readSessionEnvironment, SDK_VERSION, OPERATIONS, connectionUrl } = sdk;
   assert.equal(typeof SplatterVault, "function", `${label}: SplatterVault`);
   assert.match(SDK_VERSION, /^\d+\.\d+\.\d+/);
-  assert.equal(Object.keys(OPERATIONS).length, 48);
+  assert.equal(Object.keys(OPERATIONS).length, 50);
 
   const calls = [];
   const fetch = async (url, init) => {
@@ -52,5 +63,12 @@ module.exports = async function run(sdk, label) {
   assert.equal(refused.reason, "audience");
 
   assert.equal(readSessionEnvironment({ SESSION_ID: "7", CODE: "AB", GAME_TYPE: "PPG" }).sessionId, 7);
+  assert.equal(connectionUrl({ url: "wss://203.0.113.10:8100" }), "wss://203.0.113.10:8100");
+  assert.equal(connectionUrl({ host: "203.0.113.10", primaryPort: 8100 }), null);
+  // A public route goes without the API key.
+  const before = calls.length;
+  await sv.regions.nearest(["198.51.100.23"]);
+  assert.ok(calls[before].url.endsWith("/regions/nearest"));
+  assert.equal(new Headers(calls[before].init.headers).get("x-api-key"), null);
   console.log(`${label}: ok (${SDK_VERSION})`);
 };

@@ -5,6 +5,7 @@ import { PlayerTokenVerifier, DEFAULT_BASE_URL, type PlayerTokenClaims, type Ver
 import { Billing } from "./resources/billing.js";
 import { PlayerData } from "./resources/playerData.js";
 import { Players } from "./resources/players.js";
+import { Regions } from "./resources/regions.js";
 import { Games, ServerPools, Sessions } from "./resources/sessions.js";
 import { Store } from "./resources/store.js";
 import { SDK_VERSION } from "./version.js";
@@ -20,7 +21,7 @@ export interface SplatterVaultOptions {
    * or [::1], e.g. a local mock); no credentials, query or fragment. The SDK never follows redirects.
    */
   baseUrl?: string;
-  /** The `fetch` to call (default: the global one, Node.js 18+). Tests and proxies can pass their own. */
+  /** The `fetch` to call (default: the global one). Tests and proxies can pass their own. */
   fetch?: FetchLike;
   /** Retries after the first attempt, for calls that are safe to repeat: 0 to 20 (default 2). 0 turns retries off. */
   maxRetries?: number;
@@ -79,8 +80,10 @@ const API_KEY_RE = /^[\x21-\x7e]+$/;
 export class SplatterVault {
   /** Game-server sessions billed in credits (and `sessions.subscription` for subscription-billed ones). */
   readonly sessions: Sessions;
-  /** Warm server pools: claim a running server for a match. */
+  /** Warm server pools: list them, claim a running server for a match. */
   readonly serverPools: ServerPools;
+  /** Regions: rank them for a match's players. */
+  readonly regions: Regions;
   /** Game types: the launch arguments a session may set. */
   readonly games: Games;
   /** Credits, subscriptions and usage. */
@@ -111,7 +114,7 @@ export class SplatterVault {
     }
     if (!API_KEY_RE.test(apiKey)) throw new TypeError("apiKey must be visible ASCII characters only (check for spaces or line breaks)");
     const fetchFn = options.fetch ?? (globalThis.fetch as FetchLike | undefined);
-    if (typeof fetchFn !== "function") throw new TypeError("no fetch: use Node.js 18 or later, or pass { fetch }");
+    if (typeof fetchFn !== "function") throw new TypeError("no fetch: use Node.js 20 or later, or pass { fetch }");
     this.#insecureHttp = options.dangerouslyAllowInsecureHttp === true;
     const baseUrl = checkServiceUrl(options.baseUrl ?? DEFAULT_BASE_URL, "baseUrl", this.#insecureHttp);
     // Numbers are checked here: NaN retries would never stop, and a timer past 2^31-1 ms fires after 1 ms.
@@ -134,6 +137,7 @@ export class SplatterVault {
     });
     this.sessions = new Sessions(this.#http);
     this.serverPools = new ServerPools(this.#http);
+    this.regions = new Regions(this.#http);
     this.games = new Games(this.#http);
     this.billing = new Billing(this.#http);
     this.players = new Players(this.#http);

@@ -185,6 +185,15 @@ export function parseRetryAfter(header: string | null | undefined, nowMs: number
   return Math.max(0, (at - nowMs) / 1000);
 }
 
+/**
+ * Seconds until an `X-RateLimit-Reset` (epoch seconds) from now, or null: the API's per-address rate limiter sends it
+ * with its 429 instead of `Retry-After`.
+ */
+export function parseRateLimitReset(header: string | null | undefined, nowMs: number = Date.now()): number | null {
+  if (header == null || !/^\d{1,12}$/.test(header.trim())) return null;
+  return Math.min(Math.max(0, Number(header.trim()) - nowMs / 1000), 86_400);
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What an error answer's body says, in either shape (see {@link SplatterVaultError}). */
@@ -197,6 +206,12 @@ export function readErrorBody(body: unknown): {
 } {
   const out = { code: null as string | null, message: null as string | null, details: undefined as unknown, errorName: null as string | null, errors: null as unknown[] | null };
   if (!isRecord(body)) return out;
+  if (body.success === false && typeof body.error === "string" && body.message === undefined) {
+    // The API's per-address rate limiter (public routes such as POST /regions/nearest): { success: false, error:
+    // "Too many requests. Please try again later." }. A sentence, not a code.
+    out.message = body.error;
+    return out;
+  }
   if (typeof body.error === "string") out.code = body.error;
   if (typeof body.message === "string") out.message = body.message;
   if (body.details !== undefined && body.details !== null) out.details = body.details;

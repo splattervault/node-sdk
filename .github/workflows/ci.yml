@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        node: [20, 22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      # Node 18 ships npm 10, which reads this lockfile; the tools used on every version support Node 18.
+      # The package supports Node.js 20 and later (engines); every dev tool in the lockfile runs on Node 20.
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       # The local API mock (tools/sdk-mock, no dependencies, fake test credentials): its own check against

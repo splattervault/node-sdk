@@ -3,7 +3,7 @@
   "info": {
     "version": "1.0.0",
     "title": "SplatterVault Studio API",
-    "description": "The routes your game and your backend call: player sign-in (platform proofs, SplatterVault email accounts and guests), player data (each player's saved data and the game's data), the store (virtual currencies, items, purchases) and the game-server session and billing routes the Unity SDK calls (its account sign-in routes are in the full reference at `/docs`).\n\n**Credentials.** The game client sends a player token from a sign-in (`Authorization: Bearer <player token>`, about an hour; refresh or sign in again). Your backend sends an organization API key (`X-API-Key: sv_org_...`) holding the route's permission: never put one in a game build. Sign-in exchanges, the public keys and a game's public data need no credential. Each operation lists what it accepts.\n\n**Errors.** Studio routes (`/player-auth`, `/player-data`, `/studio-data`, `/store`) refuse with `{ \"error\": \"<code>\", \"message\": \"<sentence>\" }` (some refusals add `details`, see StudioError): key your handling on `error`, show `message`. Each response lists the codes it may carry; the set is open, so handle an unknown code by its HTTP status. Every 429 carries `Retry-After`, and so does a 503 `data_busy`. Every answer of a studio route is `Cache-Control: no-store` unless it says otherwise. The game-server session and billing routes refuse in the platform's own shape, with no stable code (PlatformError).\n\nCodes any studio route may answer, listed on each route by name: `unauthorized` (401, an `X-API-Key` was sent that is not a valid key), `banned` (403, the address or account is banned from SplatterVault; `details` holds its `type` and `scopes`), `forbidden` (403, on a change: a browser sent a website sign-in cookie without the CSRF header; send no cookies), `bad_request` (400: the body is not JSON, not sent as `application/json`, not a JSON object, or larger than its route's cap, never 413: 16 KiB on `/player-auth` (1 MiB for the player import), 64 KiB on `/player-data`, 2 MiB on `/studio-data` (8 MiB for its import), 64 KiB on `/store` (5 MiB for its imports)), `internal_error` (500, try again later) and `not_found` (404, no such route). Player routes add `token_invalid`, `token_expired` and `player_deleted` (401: sign in again), `rate_limited` (429, 60 requests a minute per player, whatever the token or game) and `player_sign_in_disabled` (503).\n\n**Caching.** Every GET answer carries a weak `ETag`: send it back as `If-None-Match` for a 304 with no body while nothing changed. Send `Cache-Control: max-age=0` with it, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with `If-None-Match` unless you set Cache-Control yourself.\n\n**Request ids.** Every answer carries `x-request-id`: the one you sent, else one the server made. Quote it when reporting a problem.\n\n**Changes.** Store changes take an `Idempotency-Key` header: send the same key and request again to retry safely. `idempotency_conflict` (409) means the key came with a different request, or while the first request with it was still being written: re-sending the identical request after a short wait is safe.",
+    "description": "The routes your game and your backend call: player sign-in (platform proofs, SplatterVault email accounts and guests), player data (each player's saved data and the game's data), the store (virtual currencies, items, purchases), the game-server session, server pool and billing routes the Unity SDK and `@splattervault/server` call (the Unity SDK's account sign-in routes are in the full reference at `/docs`), and the public region ranking (`POST /regions/nearest`).\n\n**Credentials.** The game client sends a player token from a sign-in (`Authorization: Bearer <player token>`, about an hour; refresh or sign in again). Your backend sends an organization API key (`X-API-Key: sv_org_...`) holding the route's permission: never put one in a game build. Sign-in exchanges, the public keys, a game's public data and the region ranking need no credential. Each operation lists what it accepts.\n\n**Errors.** Studio routes (`/player-auth`, `/player-data`, `/studio-data`, `/store`) refuse with `{ \"error\": \"<code>\", \"message\": \"<sentence>\" }` (some refusals add `details`, see StudioError): key your handling on `error`, show `message`. Each response lists the codes it may carry; the set is open, so handle an unknown code by its HTTP status. On a studio route every 429 carries `Retry-After`, and so does a 503 `data_busy`. Every answer of a studio route is `Cache-Control: no-store` unless it says otherwise. The game-server session, server pool and billing routes refuse in the platform's own shape, with no stable code (PlatformError), and never answer 429. The public `POST /regions/nearest` is limited to 120 requests a minute per calling address: its 429 is `{ \"success\": false, \"error\": \"<sentence>\" }` with `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (Unix time in seconds, when the window ends) and no `Retry-After`; its other refusals are PlatformError.\n\nCodes any studio route may answer, listed on each route by name: `unauthorized` (401, an `X-API-Key` was sent that is not a valid key), `banned` (403, the address or account is banned from SplatterVault; `details` holds its `type` and `scopes`), `forbidden` (403, on a change: a browser sent a website sign-in cookie without the CSRF header; send no cookies), `bad_request` (400: the body is not JSON, not sent as `application/json`, not a JSON object, or larger than its route's cap, never 413: 16 KiB on `/player-auth` (1 MiB for the player import), 64 KiB on `/player-data`, 2 MiB on `/studio-data` (8 MiB for its import), 64 KiB on `/store` (5 MiB for its imports)), `internal_error` (500, try again later) and `not_found` (404, no such route). Player routes add `token_invalid`, `token_expired` and `player_deleted` (401: sign in again), `rate_limited` (429, 60 requests a minute per player, whatever the token or game) and `player_sign_in_disabled` (503).\n\n**Caching.** Every GET answer carries a weak `ETag`: send it back as `If-None-Match` for a 304 with no body while nothing changed. Send `Cache-Control: max-age=0` with it, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with `If-None-Match` unless you set Cache-Control yourself.\n\n**Request ids.** Every answer carries `x-request-id`: the one you sent, else one the server made. Quote it when reporting a problem.\n\n**Changes.** Store changes take an `Idempotency-Key` header: send the same key and request again to retry safely. `idempotency_conflict` (409) means the key came with a different request, or while the first request with it was still being written: re-sending the identical request after a short wait is safe.",
     "contact": {
       "name": "SplatterVault",
       "url": "https://splattervault.com/developers"
@@ -3419,6 +3419,11 @@
                 "protocol": {
                   "type": "string",
                   "description": "\"tcp\", \"udp\" or \"both\"."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Browser players: the same `wss://` address as connection.url, on the primary port's entry only, once the room's game was started with the server's certificate. Absent otherwise.",
+                  "example": "wss://203.0.113.10:8100"
                 }
               }
             },
@@ -3483,9 +3488,19 @@
             },
             "nullable": true,
             "description": "The game's connection instructions with the live values filled in, or null."
+          },
+          "url": {
+            "type": "string",
+            "description": "Browser players (secure WebSockets): `wss://<server IPv4>:<primaryPort>`, the address a browser game connects to. Only for a game with browser players switched on (game console: processConfig.browserTls.enabled), and only once the server started this session's game with its publicly trusted certificate for its IP address (the server gets the certificate itself and renews it on its own). Never in the answer that creates or claims the session: wait until the session is ready, then read it from GET /game-sessions/{id} before handing it to players. Always the IP, never a host name (the certificate names the IP). Absent otherwise (a server that could not get a certificate runs the session without one), while primaryPort is null, and once the session has ended.",
+            "example": "wss://203.0.113.10:8100"
+          },
+          "tlsExpiresAt": {
+            "type": "string",
+            "description": "With url only: when the certificate the session's game uses expires. The server renews it well before then, and this time moves with the renewal.",
+            "format": "date-time"
           }
         },
-        "description": "How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on).",
+        "description": "How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser players connect to url (wss://) when it is present.",
         "additionalProperties": true
       },
       "ServerSession": {
@@ -3677,7 +3692,7 @@
           },
           "serverSizeId": {
             "type": "integer",
-            "description": "One of the game's server sizes (the game's default when left out). A size whose disk is smaller than the game's server image is refused with 400 before anything is created or charged: it could never start the game."
+            "description": "One of the game's server sizes (the game's default when left out). A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game."
           },
           "organizationId": {
             "type": "integer",
@@ -3801,17 +3816,99 @@
         "type": "object",
         "properties": {
           "friendlyName": {
-            "type": "string"
+            "type": "string",
+            "description": "The session's name, shown to players. Offensive language is refused (400) for a person; an organization API key is not filtered."
           },
           "mode": {
-            "type": "string"
+            "type": "string",
+            "description": "The game mode the server launches the room with (the game's launch arguments read it). Default \"default\"."
+          },
+          "idleTimeoutMinutes": {
+            "type": "integer",
+            "description": "Stop the session after this many minutes with no network connections (5-1440); the server then goes back to the pool. Null or left out: never stopped for being idle. Anything else is 400 and nothing is claimed.",
+            "nullable": true,
+            "minimum": 5,
+            "maximum": 1440
+          },
+          "scheduledEndTime": {
+            "type": "string",
+            "description": "Stop the session at this time (and the server goes back to the pool). A value that is not a date is ignored: no automatic stop.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "presetId": {
+            "type": "integer",
+            "description": "A launch preset of this game (game console) to start from: its launch argument, config file and environment overrides, under argOverrides and configFileOverrides. 404 when it does not exist, 403 when you may not use it, 400 when it belongs to another game; nothing is claimed then.",
+            "nullable": true
+          },
+          "argOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Launch argument values, flag: value (values are sent as text), checked against the game's configurable arguments (GET /game-types/{id}/configurable-args): 400 and nothing claimed when one is not allowed. Layered over the pool's own overrides and the preset's."
+          },
+          "configFileOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "description": "Config file values, { templateId: { fieldKey: value } }, checked against the game's config file templates; each value must be one line. 400 and nothing claimed otherwise."
+          },
+          "autoDestroyOnProcessExit": {
+            "type": "boolean",
+            "description": "Stop the session when the game process exits."
+          },
+          "isLive": {
+            "type": "boolean",
+            "description": "List the session as live (spectators can find it)."
+          },
+          "shareConnectionInfo": {
+            "type": "boolean",
+            "description": "Show how to join (connection) to anyone who can see the session while it is live."
+          },
+          "streamUrl": {
+            "type": "string",
+            "description": "A stream link shown with a live session."
+          },
+          "shareTargets": {
+            "type": "object",
+            "properties": {
+              "groupIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "teamIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "userIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Share the session (read only) once it starts: with these share groups, teams and users. Best effort: a share that fails never undoes the claim. An organization API key cannot share sessions: ignored for one."
+          },
+          "organizationId": {
+            "type": "integer",
+            "description": "For a person claiming from an organization's pool: the organization the preset check (presetId) runs in. An organization API key always acts for its own organization (ignored)."
           },
           "ttlSeconds": {
             "type": "integer",
-            "description": "Release the server after this many seconds.",
+            "description": "How long the server stays reserved for this claim while the request runs (default 3600). The reservation lasts only until the session is created: a successful claim starts the session in the same request (the server goes live at once), so ttlSeconds never ends, shortens or limits a match. To end it, stop the session (or set scheduledEndTime or idleTimeoutMinutes).",
             "minimum": 1
           }
-        }
+        },
+        "description": "Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region, server size and build."
       },
       "PoolClaimAnswer": {
         "type": "object",
@@ -3835,7 +3932,159 @@
               }
             ],
             "nullable": true,
-            "description": "Null until the server is reachable. For a game launched with the room port ({{slavePort}}), primaryPort is null here: the server has not started the room yet. Wait until the session is ready, then read it from GET /game-sessions/{id}."
+            "description": "Null until the server is reachable. For a game launched with the room port ({{slavePort}}), primaryPort is null here: the server has not started the room yet. Wait until the session is ready, then read it from GET /game-sessions/{id}. Browser players: url (wss://) is never in this answer: it appears once the room's game was started with the server's certificate, so wait until the session is ready and read it from GET /game-sessions/{id} too."
+          }
+        }
+      },
+      "ServerPool": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "gameTypeConfigId",
+          "region",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownerUserId": {
+            "type": "integer",
+            "description": "Who created the pool."
+          },
+          "ownerOrganizationId": {
+            "type": "integer",
+            "description": "The organization that owns (and pays for) the pool; null for a personal pool.",
+            "nullable": true
+          },
+          "gameTypeConfigId": {
+            "type": "integer",
+            "description": "The pool's game."
+          },
+          "region": {
+            "type": "string",
+            "description": "The region its servers run in.",
+            "example": "NYC3"
+          },
+          "serverSizeId": {
+            "type": "integer",
+            "description": "Its servers' size; null: the game's default size.",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "description": "\"draft\", \"active\", \"paused\", \"budget_exhausted\" or \"archived\". Only an active pool can be claimed from.",
+            "example": "active"
+          },
+          "provisioningMode": {
+            "type": "string",
+            "description": "\"live\" (real servers) or \"dry_run\" (simulated: no server to claim).",
+            "example": "live"
+          },
+          "sizingMode": {
+            "type": "string",
+            "description": "\"fixed\" (fixedCount warm servers) or \"autoscale\" (between minInstances and maxInstances)."
+          },
+          "fixedCount": {
+            "type": "integer"
+          },
+          "minInstances": {
+            "type": "integer"
+          },
+          "maxInstances": {
+            "type": "integer"
+          },
+          "autoClaim": {
+            "type": "boolean",
+            "description": "Session create (POST /credits/sessions) for this game, size and region takes a warm server from this pool when one is free."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Other accounts may claim this pool's warm servers (the claimer pays while claimed)."
+          },
+          "warmStart": {
+            "type": "boolean",
+            "description": "Warm servers keep the game running, ready for an instant claim."
+          },
+          "buildId": {
+            "type": "integer",
+            "description": "The build its servers run, when pinned.",
+            "nullable": true
+          },
+          "liveBurnPerMinute": {
+            "type": "number",
+            "description": "Credits per minute the pool's running servers cost right now."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A server pool: warm servers of one game in one region, claimed with POST /server-pools/{id}/claim. Other fields may be present.",
+        "additionalProperties": true
+      },
+      "NearestRegionsRequest": {
+        "type": "object",
+        "properties": {
+          "playerIps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "198.51.100.23"
+            },
+            "maxItems": 32,
+            "description": "The players' public addresses (IPv4 or IPv6), at most 32; never stored or logged. Duplicates count (several players behind one address). An address that is not IPv4 or IPv6 is 400. Left out or empty: ranked from your own address."
+          }
+        }
+      },
+      "NearestRegionsAnswer": {
+        "type": "object",
+        "required": [
+          "regions",
+          "basis",
+          "playersLocated"
+        ],
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "slug",
+                "name"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string",
+                  "description": "The region code to send as region.",
+                  "example": "NYC3"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Every region session create's region AUTO may pick, best first: the smallest mean distance to the players placed, ties broken by the smaller distance to the farthest one. Only the order is given (no distances)."
+          },
+          "basis": {
+            "type": "string",
+            "description": "\"players\" (ranked for the players placed), \"requester\" (none placed: ranked for your own address) or \"none\" (neither placed: the regions' list order)."
+          },
+          "playersLocated": {
+            "type": "integer",
+            "description": "How many of playerIps were placed."
           }
         }
       },
@@ -4393,7 +4642,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /credits with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst balance = await sv.billing.getCredits(); // the key's organization's credits"
+            "source": "// GET /credits with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst balance = await sv.billing.getCredits(); // the key's organization's credits"
           }
         ]
       }
@@ -4535,7 +4784,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /credits/stats with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst stats = await sv.billing.getCreditStats({ organizationId: 7 });"
+            "source": "// GET /credits/stats with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst stats = await sv.billing.getCreditStats({ organizationId: 7 });"
           }
         ]
       }
@@ -4677,7 +4926,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /credits/sessions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.create({\n  gameTypeConfigKey: \"YOUR_GAME_KEY\", region: \"NYC3\", friendlyName: \"Match 981\",\n  idleTimeoutMinutes: 15 // stops itself 15 minutes after the last player leaves\n});\n// Never retried by the SDK (a repeat would start a second server). Then wait until the game says it is ready:\nconst ready = await sv.sessions.waitUntilReady(session.id); // ready.connection: how players connect"
+            "source": "// POST /credits/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.create({\n  gameTypeConfigKey: \"YOUR_GAME_KEY\", region: \"NYC3\", friendlyName: \"Match 981\",\n  idleTimeoutMinutes: 15 // stops itself 15 minutes after the last player leaves\n});\n// Never retried by the SDK (a repeat would start a second server). Then wait until the game says it is ready:\nconst ready = await sv.sessions.waitUntilReady(session.id); // ready.connection: how players connect"
           }
         ]
       },
@@ -4829,7 +5078,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /credits/sessions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst running = await sv.sessions.list({ status: \"Active,Pending\" });"
+            "source": "// GET /credits/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst running = await sv.sessions.list({ status: \"Active,Pending\" });"
           }
         ]
       }
@@ -4971,7 +5220,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /credits/sessions/1234/stop with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { totalCost } = await sv.sessions.stop(sessionId); // credits billed for this session"
+            "source": "// POST /credits/sessions/1234/stop with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { totalCost } = await sv.sessions.stop(sessionId); // credits billed for this session"
           }
         ]
       }
@@ -5123,7 +5372,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PUT /credits/sessions/1234/friendly-name with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.rename(sessionId, \"Finals\");"
+            "source": "// PUT /credits/sessions/1234/friendly-name with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.rename(sessionId, \"Finals\");"
           }
         ]
       }
@@ -5275,7 +5524,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PUT /credits/sessions/1234/schedule with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.reschedule(sessionId, { scheduledStartTime: \"2026-12-01T19:00:00Z\", scheduledEndTime: \"2026-12-01T21:00:00Z\" });"
+            "source": "// PUT /credits/sessions/1234/schedule with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.reschedule(sessionId, { scheduledStartTime: \"2026-12-01T19:00:00Z\", scheduledEndTime: \"2026-12-01T21:00:00Z\" });"
           }
         ]
       }
@@ -5417,7 +5666,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /credits/sessions/1234/cancel-schedule with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.cancelSchedule(sessionId);"
+            "source": "// POST /credits/sessions/1234/cancel-schedule with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.cancelSchedule(sessionId);"
           }
         ]
       }
@@ -5571,7 +5820,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /game-sessions/my-sessions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst mine = await sv.sessions.listMine({ status: \"Active\" });"
+            "source": "// GET /game-sessions/my-sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst mine = await sv.sessions.listMine({ status: \"Active\" });"
           }
         ]
       }
@@ -5736,7 +5985,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /game-sessions/1234 with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.get(sessionId);\n// status Active: the server is up; ready: the game said it is ready for players (readyAt, readyDeadlineAt).\n// Players join on connection.host and connection.primaryPort (slavePort is the server's room port, not always the game's).\nif (session.status === \"Active\" && session.connection) console.log(session.connection.host, session.connection.primaryPort);"
+            "source": "// GET /game-sessions/1234 with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.get(sessionId);\n// status Active: the server is up; ready: the game said it is ready for players (readyAt, readyDeadlineAt).\n// Players join on connection.host and connection.primaryPort (slavePort is the server's room port, not always the game's).\nif (session.status === \"Active\" && session.connection) console.log(session.connection.host, session.connection.primaryPort);"
           }
         ]
       }
@@ -5882,7 +6131,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /game-types/YOUR_GAME_KEY/configurable-args with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst args = await sv.games.getConfigurableArgs(\"YOUR_GAME_KEY\"); // flags, types, labels, limits, options"
+            "source": "// GET /game-types/YOUR_GAME_KEY/configurable-args with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst args = await sv.games.getConfigurableArgs(\"YOUR_GAME_KEY\"); // flags, types, labels, limits, options"
           }
         ]
       }
@@ -6039,7 +6288,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /org/credits with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst credits = await sv.billing.getOrgCredits(); // the organization the key belongs to"
+            "source": "// GET /org/credits with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst credits = await sv.billing.getOrgCredits(); // the organization the key belongs to"
           }
         ]
       }
@@ -6199,7 +6448,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /org/subscription with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst plans = await sv.billing.getOrgSubscriptions(); // the organization the key belongs to"
+            "source": "// GET /org/subscription with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst plans = await sv.billing.getOrgSubscriptions(); // the organization the key belongs to"
           }
         ]
       }
@@ -6355,7 +6604,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /organizations/7/credits with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst credits = await sv.billing.getOrgCreditsById(7);"
+            "source": "// GET /organizations/7/credits with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst credits = await sv.billing.getOrgCreditsById(7);"
           }
         ]
       }
@@ -6511,7 +6760,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /organizations/7/subscription with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst subscription = await sv.billing.getOrgSubscriptionById(7);"
+            "source": "// GET /organizations/7/subscription with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst subscription = await sv.billing.getOrgSubscriptionById(7);"
           }
         ]
       }
@@ -8762,12 +9011,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// dryRun: true checks every row and writes nothing. The same rows again change nothing.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio/import\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"dryRun\":true,\"rows\":[{\"ref\":\"row-1\",\"identities\":[{\"provider\":\"studio\",\"providerId\":\"player-123\"}],\"displayName\":\"Player One\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// dryRun: true checks every row and writes nothing. The same rows again change nothing.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio/import\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"dryRun\":true,\"rows\":[{\"ref\":\"row-1\",\"identities\":[{\"provider\":\"studio\",\"providerId\":\"player-123\"}],\"displayName\":\"Player One\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /player-auth/studio/import with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.players.import({\n  gameId: 42,\n  dryRun: true, // checks every row, writes nothing\n  rows: [{ ref: \"row-1\", identities: [{ provider: \"studio\", providerId: \"player-123\" }], displayName: \"Player One\" }]\n});\nconsole.log(report.counts); // { rows, created, updated, unchanged, conflict, invalid }"
+            "source": "// POST /player-auth/studio/import with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.players.import({\n  gameId: 42,\n  dryRun: true, // checks every row, writes nothing\n  rows: [{ ref: \"row-1\", identities: [{ provider: \"studio\", providerId: \"player-123\" }], displayName: \"Player One\" }]\n});\nconsole.log(report.counts); // { rows, created, updated, unchanged, conflict, invalid }"
           }
         ]
       }
@@ -8932,7 +9181,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /player-auth/keys with @splattervault/server 0.1 (preview), Node.js 18+. Needs no API key: the keys are public.\nimport { createPlayerTokenVerifier, PlayerTokenError } from \"@splattervault/server\";\n\n// Checks a player token offline on your game server: signature, iss, aud (this game), exp.\nconst verifier = createPlayerTokenVerifier({ gameId: 42 }); // one for the life of the server; caches the keys\ntry {\n  const claims = await verifier.verify(playerToken);\n  console.log(claims.sub); // the player's SplatterVault id\n} catch (err) {\n  if (err instanceof PlayerTokenError) console.warn(err.code); // token_expired, token_invalid or keys_unavailable\n  else throw err;\n}"
+            "source": "// GET /player-auth/keys with @splattervault/server 0.2 (preview), Node.js 20+. Needs no API key: the keys are public.\nimport { createPlayerTokenVerifier, PlayerTokenError } from \"@splattervault/server\";\n\n// Checks a player token offline on your game server: signature, iss, aud (this game), exp.\nconst verifier = createPlayerTokenVerifier({ gameId: 42 }); // one for the life of the server; caches the keys\ntry {\n  const claims = await verifier.verify(playerToken);\n  console.log(claims.sub); // the player's SplatterVault id\n} catch (err) {\n  if (err instanceof PlayerTokenError) console.warn(err.code); // token_expired, token_invalid or keys_unavailable\n  else throw err;\n}"
           }
         ]
       }
@@ -10550,12 +10799,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// externalId: your own id for the player. Hand the answer's token to your game client.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"externalId\":\"player-123\",\"displayName\":\"Player One\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// externalId: your own id for the player. Hand the answer's token to your game client.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"externalId\":\"player-123\",\"displayName\":\"Player One\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /player-auth/studio with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { token, expiresAt, player } = await sv.players.signIn({ gameId: 42, externalId: \"player-123\", displayName: \"Player One\" });\n// Hand token to that player's game client (it lasts about an hour). The same externalId is always the same player."
+            "source": "// POST /player-auth/studio with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { token, expiresAt, player } = await sv.players.signIn({ gameId: 42, externalId: \"player-123\", displayName: \"Player One\" });\n// Hand token to that player's game client (it lasts about an hour). The same externalId is always the same player."
           }
         ]
       }
@@ -10765,12 +11014,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Erases the player and everything kept about them: it cannot be undone.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\", {\n  method: \"DELETE\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nif (!res.ok) { const e = await res.json(); throw new Error(`${e.error}: ${e.message}`); } // { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Erases the player and everything kept about them: it cannot be undone.\nconst res = await fetch(\"https://splattervault.com/rest/player-auth/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\", {\n  method: \"DELETE\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nif (!res.ok) { const e = await res.json(); throw new Error(`${e.error}: ${e.message}`); } // { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// DELETE /player-auth/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.players.erase(playerId); // cannot be undone: their tokens stop working too"
+            "source": "// DELETE /player-auth/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.players.erase(playerId); // cannot be undone: their tokens stop working too"
           }
         ]
       }
@@ -13136,6 +13385,253 @@
         ]
       }
     },
+    "/regions/nearest": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NearestRegionsAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "playerIps is not an array of at most 32 IPv4 or IPv6 addresses.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformBanRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Ranks the regions for a group of players, by the rule of session create's region AUTO: send the players' addresses (playerIps), get the regions best first, then start the session (or claim from the pool) in the first one that sells your server size. Public: no credential needed. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After. The order can hint at where an address is (GeoLite2, city level). A region no AUTO pick may use (RIC1, and those held from AUTO) is never listed.",
+        "summary": "Rank regions for a group of players: { playerIps } (IPv4/IPv6, at most 32), by the rule of session create's region AUTO",
+        "operationId": "regions.nearest",
+        "tags": [
+          "Regions"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NearestRegionsRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# Public: no API key. Send the players' public addresses (at most 32); the first region is the best.\ncurl -X POST 'https://splattervault.com/rest/regions/nearest' \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"playerIps\":[\"198.51.100.23\",\"203.0.113.54\"]}'"
+          },
+          {
+            "lang": "TypeScript",
+            "label": "TypeScript (@splattervault/server)",
+            "source": "// POST /regions/nearest with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Your match server knows the players' addresses; none is stored.\nconst { regions, basis } = await sv.regions.nearest([\"198.51.100.23\", \"203.0.113.54\"]);\nconst best = regions[0].slug; // e.g. NYC3: start the session there, or claim from your pool in that region"
+          }
+        ]
+      }
+    },
+    "/server-pools": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServerPool"
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the ETag.",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the credential is not valid",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformBanRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the caller's server pools (personal or for an organization)",
+        "operationId": "serverPools.list",
+        "tags": [
+          "Game-server sessions"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "For a person: one of your organizations. An organization API key reads its own (another organization's id is 403)."
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "websiteSession": []
+          },
+          {
+            "personalApiKey": []
+          },
+          {
+            "orgApiKey": []
+          }
+        ],
+        "description": "The server pools of the organization an organization API key belongs to (it needs org:view_pools), newest first; for a person, their personal pools, or an organization's with organizationId (and permission to see its pools there). Claim from one with POST /server-pools/{id}/claim.",
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -X GET 'https://splattervault.com/rest/server-pools' \\\n  -H \"X-API-Key: $SV_API_KEY\""
+          },
+          {
+            "lang": "TypeScript",
+            "label": "TypeScript (@splattervault/server)",
+            "source": "// GET /server-pools with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst pools = await sv.serverPools.list(); // the key's organization's pools, newest first\nconst pool = pools.find((p) => p.status === \"active\" && p.region === \"NYC3\");"
+          }
+        ]
+      }
+    },
     "/server-pools/{id}/claim": {
       "post": {
         "responses": {
@@ -13298,7 +13794,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /server-pools/12/claim with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\ntry {\n  const { sessionId, connection } = await sv.serverPools.claim(12, { friendlyName: \"Ranked 12\", mode: \"Ranked\" });\n  // A game launched with {{slavePort}} has no connection.primaryPort yet: the server has not started the room.\n  const ready = await sv.sessions.waitUntilReady(sessionId); // ready.connection.primaryPort: the port players join on\n} catch (err) {\n  // 409: no warm server free right now: start a new session instead. Never retried by the SDK (a second server).\n  if (!(err instanceof SplatterVaultError) || err.status !== 409) throw err;\n}"
+            "source": "// POST /server-pools/12/claim with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError, connectionUrl } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\ntry {\n  const { sessionId } = await sv.serverPools.claim(12, { friendlyName: \"Ranked 12\", mode: \"Ranked\" });\n  // A game launched with {{slavePort}} has no connection.primaryPort yet: wait until the server has started the room.\n  const ready = await sv.sessions.waitUntilReady(sessionId, { waitForConnection: true });\n  // Players join on ready.connection.host and ready.connection.primaryPort. Browser games (browser players on):\n  // the wss:// address once the room's game was started with its certificate, else null ({ requireSecureUrl: true } waits).\n  const url = connectionUrl(ready.connection);\n} catch (err) {\n  // 409: no warm server free right now: start a new session instead. Never retried by the SDK (a second server).\n  if (!(err instanceof SplatterVaultError) || err.status !== 409) throw err;\n}"
           }
         ]
       }
@@ -15078,12 +15574,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/catalog\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/catalog\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /store/studio/catalog with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst catalog = await sv.store.getCatalog(); // archived entries too, and the store's switches"
+            "source": "// GET /store/studio/catalog with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst catalog = await sv.store.getCatalog(); // archived entries too, and the store's switches"
           }
         ]
       }
@@ -15307,12 +15803,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// A player by their SplatterVault id, or another system's id (URL-encoded): steam:<SteamID>, studio:<your id>, ...\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/steam%3A76561198000000000\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// A player by their SplatterVault id, or another system's id (URL-encoded): steam:<SteamID>, studio:<your id>, ...\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/steam%3A76561198000000000\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /store/studio/players/steam%3A76561198000000000 with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// A SplatterVault player id, or another system's id: the SDK URL-encodes it.\nconst { balances, items } = await sv.store.getPlayer(\"steam:76561198000000000\");"
+            "source": "// GET /store/studio/players/steam%3A76561198000000000 with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// A SplatterVault player id, or another system's id: the SDK URL-encodes it.\nconst { balances, items } = await sv.store.getPlayer(\"steam:76561198000000000\");"
           }
         ]
       }
@@ -15546,12 +16042,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/history\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/history\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/history with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nfor await (const page of sv.store.historyPages(playerId)) { // newest first, 50 a page\n  for (const txn of page.txns) console.log(txn.kind, txn.createdAt, txn.reason);\n}"
+            "source": "// GET /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/history with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nfor await (const page of sv.store.historyPages(playerId)) { // newest first, 50 a page\n  for (const txn of page.txns) console.log(txn.kind, txn.createdAt, txn.reason);\n}"
           }
         ]
       }
@@ -15816,12 +16312,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/grants\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"lines\":[{\"currency\":\"GOLD\",\"amount\":500},{\"sku\":\"sword_basic\",\"quantity\":1}],\"reason\":\"Season 3 reward\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/grants\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"lines\":[{\"currency\":\"GOLD\",\"amount\":500},{\"sku\":\"sword_basic\",\"quantity\":1}],\"reason\":\"Season 3 reward\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/grants with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// A key from YOUR record of the reward: a re-run (a crash, a retry) answers the first result, replayed: true.\nconst result = await sv.store.grant(\n  playerId,\n  { lines: [{ currency: \"GOLD\", amount: 500 }, { sku: \"sword_basic\", quantity: 1 }], reason: \"Season 3 reward\" },\n  { idempotencyKey: `season3:${playerId}` }\n);"
+            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/grants with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// A key from YOUR record of the reward: a re-run (a crash, a retry) answers the first result, replayed: true.\nconst result = await sv.store.grant(\n  playerId,\n  { lines: [{ currency: \"GOLD\", amount: 500 }, { sku: \"sword_basic\", quantity: 1 }], reason: \"Season 3 reward\" },\n  { idempotencyKey: `season3:${playerId}` }\n);"
           }
         ]
       }
@@ -16086,12 +16582,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/consume\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"lines\":[{\"currency\":\"GOLD\",\"amount\":100}],\"reason\":\"Entry fee\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/consume\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"lines\":[{\"currency\":\"GOLD\",\"amount\":100}],\"reason\":\"Entry fee\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/consume with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.store.consume(\n  playerId,\n  { lines: [{ currency: \"GOLD\", amount: 100 }], reason: \"Entry fee\" },\n  { idempotencyKey: `entry:${matchId}:${playerId}` } // insufficient_funds: nothing changed\n);"
+            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/consume with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.store.consume(\n  playerId,\n  { lines: [{ currency: \"GOLD\", amount: 100 }], reason: \"Entry fee\" },\n  { idempotencyKey: `entry:${matchId}:${playerId}` } // insufficient_funds: nothing changed\n);"
           }
         ]
       }
@@ -16356,12 +16852,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// expectedPrice: refused with price_changed when the price moved. Retry with the SAME key.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/purchases\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"sku\":\"sword_basic\",\"currency\":\"GOLD\",\"quantity\":1,\"expectedPrice\":100})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// expectedPrice: refused with price_changed when the price moved. Retry with the SAME key.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/purchases\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"sku\":\"sword_basic\",\"currency\":\"GOLD\",\"quantity\":1,\"expectedPrice\":100})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/purchases with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst body = { sku: \"sword_basic\", currency: \"GOLD\", quantity: 1, expectedPrice: 100 };\ntry {\n  await sv.store.purchase(playerId, body);\n} catch (err) {\n  // outcomeUnknown: it may have gone through. Send it again with the SAME key, never as a new purchase.\n  if (err instanceof SplatterVaultError && err.outcomeUnknown) {\n    await sv.store.purchase(playerId, body, { idempotencyKey: err.idempotencyKey });\n  } else throw err;\n}"
+            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/purchases with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst body = { sku: \"sword_basic\", currency: \"GOLD\", quantity: 1, expectedPrice: 100 };\ntry {\n  await sv.store.purchase(playerId, body);\n} catch (err) {\n  // outcomeUnknown: it may have gone through. Send it again with the SAME key, never as a new purchase.\n  if (err instanceof SplatterVaultError && err.outcomeUnknown) {\n    await sv.store.purchase(playerId, body, { idempotencyKey: err.idempotencyKey });\n  } else throw err;\n}"
           }
         ]
       }
@@ -16636,12 +17132,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/items/c2a1b0d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"custom\":{\"wear\":0.2}})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/items/c2a1b0d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"custom\":{\"wear\":0.2}})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PATCH /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/items/c2a1b0d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.store.updateItem(playerId, instanceId, { custom: { wear: 0.2 } }); // at most 1 KB, or null"
+            "source": "// PATCH /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/items/c2a1b0d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.store.updateItem(playerId, instanceId, { custom: { wear: 0.2 } }); // at most 1 KB, or null"
           }
         ]
       }
@@ -16906,12 +17402,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Takes back what the player still holds; what was already spent is listed in shortfall.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/reversals\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"originalKey\":\"THE_IDEMPOTENCY_KEY_OF_THE_CHANGE\",\"reason\":\"Refunded\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Takes back what the player still holds; what was already spent is listed in shortfall.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/reversals\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID() // keep it to retry the same change\n  },\n  body: JSON.stringify({\"originalKey\":\"THE_IDEMPOTENCY_KEY_OF_THE_CHANGE\",\"reason\":\"Refunded\"})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/reversals with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// By the Idempotency-Key the change was sent with (or its txn id). What was already spent is in shortfall.\nconst { shortfall } = await sv.store.reverse(playerId, { originalKey: `season3:${playerId}`, reason: \"Refunded\" });"
+            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/reversals with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// By the Idempotency-Key the change was sent with (or its txn id). What was already spent is in shortfall.\nconst { shortfall } = await sv.store.reverse(playerId, { originalKey: `season3:${playerId}`, reason: \"Refunded\" });"
           }
         ]
       }
@@ -17184,12 +17680,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Each Meta purchase is granted once, however often it is checked.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/platform-purchases/meta\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Each Meta purchase is granted once, however often it is checked.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/platform-purchases/meta\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/platform-purchases/meta with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { granted, alreadyGranted } = await sv.store.syncMetaPurchases(playerId, { gameId: 42 });"
+            "source": "// POST /store/studio/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/platform-purchases/meta with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { granted, alreadyGranted } = await sv.store.syncMetaPurchases(playerId, { gameId: 42 });"
           }
         ]
       }
@@ -17360,12 +17856,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Currencies first, then items, then bundles. dryRun: true writes nothing.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/imports/catalog\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"dryRun\":true,\"format\":\"sv\",\"rows\":[{\"type\":\"currency\",\"code\":\"GOLD\",\"name\":\"Gold\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Currencies first, then items, then bundles. dryRun: true writes nothing.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/imports/catalog\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"dryRun\":true,\"format\":\"sv\",\"rows\":[{\"type\":\"currency\",\"code\":\"GOLD\",\"name\":\"Gold\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/imports/catalog with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.store.importCatalog({\n  dryRun: true, format: \"sv\", // currencies first, then items, then bundles\n  rows: [{ type: \"currency\", code: \"GOLD\", name: \"Gold\" }]\n});"
+            "source": "// POST /store/studio/imports/catalog with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.store.importCatalog({\n  dryRun: true, format: \"sv\", // currencies first, then items, then bundles\n  rows: [{ type: \"currency\", code: \"GOLD\", name: \"Gold\" }]\n});"
           }
         ]
       }
@@ -17558,12 +18054,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Each player once per source: the same rows again change nothing.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/imports/holdings\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"dryRun\":true,\"rows\":[{\"playerId\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"balances\":{\"GOLD\":1200},\"items\":[{\"sku\":\"sword_basic\",\"quantity\":1}]}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Each player once per source: the same rows again change nothing.\nconst res = await fetch(\"https://splattervault.com/rest/store/studio/imports/holdings\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"gameId\":42,\"dryRun\":true,\"rows\":[{\"playerId\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"balances\":{\"GOLD\":1200},\"items\":[{\"sku\":\"sword_basic\",\"quantity\":1}]}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /store/studio/imports/holdings with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.store.importHoldings({\n  gameId: 42, dryRun: true,\n  rows: [{ playerId, balances: { GOLD: 1200 }, items: [{ sku: \"sword_basic\", quantity: 1 }] }]\n});"
+            "source": "// POST /store/studio/imports/holdings with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.store.importHoldings({\n  gameId: 42, dryRun: true,\n  rows: [{ playerId, balances: { GOLD: 1200 }, items: [{ sku: \"sword_basic\", quantity: 1 }] }]\n});"
           }
         ]
       }
@@ -17796,12 +18292,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// A lookup only: id is null for a ref no player of yours has.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/resolve\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"refs\":[{\"provider\":\"steam\",\"providerId\":\"76561198000000000\"},\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\"]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// A lookup only: id is null for a ref no player of yours has.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/resolve\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"refs\":[{\"provider\":\"steam\",\"providerId\":\"76561198000000000\"},\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\"]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /studio-data/games/42/players/resolve with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { players } = await sv.playerData.resolve(42, {\n  refs: [{ provider: \"steam\", providerId: \"76561198000000000\" }, playerId]\n});\n// players: [{ index, id }], id null for a ref no player of yours has (a lookup only)"
+            "source": "// POST /studio-data/games/42/players/resolve with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { players } = await sv.playerData.resolve(42, {\n  refs: [{ provider: \"steam\", providerId: \"76561198000000000\" }, playerId]\n});\n// players: [{ index, id }], id null for a ref no player of yours has (a lookup only)"
           }
         ]
       }
@@ -18071,12 +18567,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data?stores=readonly&keys=progress\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data?stores=readonly&keys=progress\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.get(42, playerId, { stores: [\"readonly\"], keys: [\"progress\"] });\nconst progress = data.readonly?.progress; // { value, version, updatedAt }, or undefined"
+            "source": "// GET /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.get(42, playerId, { stores: [\"readonly\"], keys: [\"progress\"] });\nconst progress = data.readonly?.progress; // { value, version, updatedAt }, or undefined"
           }
         ]
       },
@@ -18388,12 +18884,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// ifVersion: the version you read. A lost answer may still have been applied: read again before writing again.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"ops\":[{\"op\":\"set\",\"store\":\"readonly\",\"key\":\"progress\",\"value\":{\"level\":12},\"ifVersion\":3}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// ifVersion: the version you read. A lost answer may still have been applied: read again before writing again.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"ops\":[{\"op\":\"set\",\"store\":\"readonly\",\"key\":\"progress\",\"value\":{\"level\":12},\"ifVersion\":3}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PATCH /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.get(42, playerId, { stores: [\"readonly\"], keys: [\"progress\"] });\ntry {\n  await sv.playerData.update(42, playerId, {\n    ops: [{ op: \"set\", store: \"readonly\", key: \"progress\", value: { level: 12 }, ifVersion: data.readonly?.progress?.version ?? 0 }]\n  });\n} catch (err) {\n  // outcomeUnknown: no answer, it MAY have been applied. Read again before writing again; never apply it twice.\n  if (err instanceof SplatterVaultError && (err.outcomeUnknown || err.code === \"version_conflict\")) {\n    // read the key again, then decide\n  } else throw err;\n}"
+            "source": "// PATCH /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.get(42, playerId, { stores: [\"readonly\"], keys: [\"progress\"] });\ntry {\n  await sv.playerData.update(42, playerId, {\n    ops: [{ op: \"set\", store: \"readonly\", key: \"progress\", value: { level: 12 }, ifVersion: data.readonly?.progress?.version ?? 0 }]\n  });\n} catch (err) {\n  // outcomeUnknown: no answer, it MAY have been applied. Read again before writing again; never apply it twice.\n  if (err instanceof SplatterVaultError && (err.outcomeUnknown || err.code === \"version_conflict\")) {\n    // read the key again, then decide\n  } else throw err;\n}"
           }
         ]
       },
@@ -18597,12 +19093,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Deletes the player's data in this game; the player stays.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data\", {\n  method: \"DELETE\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nif (!res.ok) { const e = await res.json(); throw new Error(`${e.error}: ${e.message}`); } // { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Deletes the player's data in this game; the player stays.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data\", {\n  method: \"DELETE\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nif (!res.ok) { const e = await res.json(); throw new Error(`${e.error}: ${e.message}`); } // { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// DELETE /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.playerData.clear(42, playerId); // the player stays; only their data in this game goes"
+            "source": "// DELETE /studio-data/games/42/players/8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d/data with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.playerData.clear(42, playerId); // the player stays; only their data in this game goes"
           }
         ]
       }
@@ -18858,12 +19354,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/data/get\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"players\":[\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\"],\"stores\":[\"player\",\"readonly\"],\"keys\":[\"progress\"]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/data/get\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"players\":[\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\"],\"stores\":[\"player\",\"readonly\"],\"keys\":[\"progress\"]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /studio-data/games/42/data/get with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { players, notFound } = await sv.playerData.getMany(42, {\n  players: [playerId], stores: [\"player\", \"readonly\"], keys: [\"progress\"]\n});"
+            "source": "// POST /studio-data/games/42/data/get with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { players, notFound } = await sv.playerData.getMany(42, {\n  players: [playerId], stores: [\"player\", \"readonly\"], keys: [\"progress\"]\n});"
           }
         ]
       }
@@ -19167,12 +19663,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// All or nothing across every player in the request.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/data/write\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"writes\":[{\"player\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"ops\":[{\"op\":\"inc\",\"store\":\"readonly\",\"key\":\"xp\",\"by\":250},{\"op\":\"set\",\"store\":\"internal\",\"key\":\"lastMatch\",\"value\":{\"id\":\"m-981\",\"won\":true}}]}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// All or nothing across every player in the request.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/data/write\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"writes\":[{\"player\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"ops\":[{\"op\":\"inc\",\"store\":\"readonly\",\"key\":\"xp\",\"by\":250},{\"op\":\"set\",\"store\":\"internal\",\"key\":\"lastMatch\",\"value\":{\"id\":\"m-981\",\"won\":true}}]}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /studio-data/games/42/data/write with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// All or nothing across every player. Without ifVersion it is never resent: after err.outcomeUnknown, read before counting again.\nawait sv.playerData.writeMany(42, {\n  writes: [\n    {\n      player: playerId,\n      ops: [\n        { op: \"inc\", store: \"readonly\", key: \"xp\", by: 250 },\n        { op: \"set\", store: \"internal\", key: \"lastMatch\", value: { id: \"m-981\", won: true } }\n      ]\n    }\n  ]\n});"
+            "source": "// POST /studio-data/games/42/data/write with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// All or nothing across every player. Without ifVersion it is never resent: after err.outcomeUnknown, read before counting again.\nawait sv.playerData.writeMany(42, {\n  writes: [\n    {\n      player: playerId,\n      ops: [\n        { op: \"inc\", store: \"readonly\", key: \"xp\", by: 250 },\n        { op: \"set\", store: \"internal\", key: \"lastMatch\", value: { id: \"m-981\", won: true } }\n      ]\n    }\n  ]\n});"
           }
         ]
       }
@@ -19459,12 +19955,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/game-data?stores=public&keys=motd\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/game-data?stores=public&keys=motd\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /studio-data/games/42/game-data with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.getGameData(42, { stores: [\"public\"], keys: [\"motd\"] });"
+            "source": "// GET /studio-data/games/42/game-data with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { data } = await sv.playerData.getGameData(42, { stores: [\"public\"], keys: [\"motd\"] });"
           }
         ]
       },
@@ -19764,12 +20260,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Players read public game data within about 30 seconds.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/game-data\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"ops\":[{\"op\":\"set\",\"store\":\"public\",\"key\":\"motd\",\"value\":\"Season 3 is live\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Players read public game data within about 30 seconds.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/game-data\", {\n  method: \"PATCH\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"ops\":[{\"op\":\"set\",\"store\":\"public\",\"key\":\"motd\",\"value\":\"Season 3 is live\"}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PATCH /studio-data/games/42/game-data with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Players read public game data within about 30 seconds.\nawait sv.playerData.updateGameData(42, { ops: [{ op: \"set\", store: \"public\", key: \"motd\", value: \"Season 3 is live\" }] });"
+            "source": "// PATCH /studio-data/games/42/game-data with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Players read public game data within about 30 seconds.\nawait sv.playerData.updateGameData(42, { ops: [{ op: \"set\", store: \"public\", key: \"motd\", value: \"Season 3 is live\" }] });"
           }
         ]
       }
@@ -20003,12 +20499,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// dryRun: true checks every row and writes nothing. Running the same file again changes nothing.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/import\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"dryRun\":true,\"rows\":[{\"type\":\"player\",\"playerId\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"data\":{\"readonly\":{\"level\":12}}}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// dryRun: true checks every row and writes nothing. Running the same file again changes nothing.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/games/42/import\", {\n  method: \"POST\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY,\n    \"Content-Type\": \"application/json\"\n  },\n  body: JSON.stringify({\"dryRun\":true,\"rows\":[{\"type\":\"player\",\"playerId\":\"8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d\",\"data\":{\"readonly\":{\"level\":12}}}]})\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /studio-data/games/42/import with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.playerData.import(42, {\n  dryRun: true, // checks every row, writes nothing\n  rows: [{ type: \"player\", playerId, data: { readonly: { level: 12 } } }]\n});"
+            "source": "// POST /studio-data/games/42/import with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst report = await sv.playerData.import(42, {\n  dryRun: true, // checks every row, writes nothing\n  rows: [{ type: \"player\", playerId, data: { readonly: { level: 12 } } }]\n});"
           }
         ]
       }
@@ -20247,12 +20743,12 @@
           {
             "lang": "JavaScript",
             "label": "Node.js (fetch)",
-            "source": "// Node.js 18+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Poll every few minutes; keep each answer's next and send it back as cursor.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/erased-players?cursor=NEXT_FROM_THE_LAST_ANSWER\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
+            "source": "// Node.js 20+, on your backend. Keep the organization API key in your server's secrets: never in a game build.\n// Poll every few minutes; keep each answer's next and send it back as cursor.\nconst res = await fetch(\"https://splattervault.com/rest/studio-data/erased-players?cursor=NEXT_FROM_THE_LAST_ANSWER\", {\n  method: \"GET\",\n  headers: {\n    \"X-API-Key\": process.env.SV_API_KEY\n  }\n});\nconst answer = await res.json();\nif (!res.ok) throw new Error(`${answer.error}: ${answer.message}`); // refusals are { error, message }"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /studio-data/erased-players with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Every few minutes: delete what YOUR database keeps about erased players. Save next after each page.\nfor await (const page of sv.playerData.erasedPlayerPages({ cursor: savedCursor })) {\n  await deleteFromMyDatabase(page.players.map((p) => p.id));\n  savedCursor = page.next;\n}"
+            "source": "// GET /studio-data/erased-players with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Every few minutes: delete what YOUR database keeps about erased players. Save next after each page.\nfor await (const page of sv.playerData.erasedPlayerPages({ cursor: savedCursor })) {\n  await deleteFromMyDatabase(page.players.map((p) => p.id));\n  savedCursor = page.next;\n}"
           }
         ]
       }
@@ -20393,7 +20889,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /subscriptions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst subscriptions = await sv.billing.getSubscriptions();"
+            "source": "// GET /subscriptions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst subscriptions = await sv.billing.getSubscriptions();"
           }
         ]
       }
@@ -20547,7 +21043,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /subscriptions/sessions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst running = await sv.sessions.subscription.list({ status: \"Active\" });"
+            "source": "// GET /subscriptions/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst running = await sv.sessions.subscription.list({ status: \"Active\" });"
           }
         ]
       },
@@ -20687,7 +21183,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /subscriptions/sessions with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Billed to a server subscription; most studios use credit sessions (sv.sessions.create).\nconst session = await sv.sessions.subscription.create({ gameTypeConfigKey: \"YOUR_GAME_KEY\", region: \"NYC3\", friendlyName: \"Match 981\" });"
+            "source": "// POST /subscriptions/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Billed to a server subscription; most studios use credit sessions (sv.sessions.create).\nconst session = await sv.sessions.subscription.create({ gameTypeConfigKey: \"YOUR_GAME_KEY\", region: \"NYC3\", friendlyName: \"Match 981\" });"
           }
         ]
       }
@@ -20820,7 +21316,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /subscriptions/usage with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst usage = await sv.billing.getUsage();"
+            "source": "// GET /subscriptions/usage with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst usage = await sv.billing.getUsage();"
           }
         ]
       }
@@ -20962,7 +21458,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /subscriptions/sessions/1234/stop with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.stop(sessionId);"
+            "source": "// POST /subscriptions/sessions/1234/stop with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.stop(sessionId);"
           }
         ]
       }
@@ -21114,7 +21610,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PUT /subscriptions/sessions/1234/friendly-name with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.rename(sessionId, \"Finals\");"
+            "source": "// PUT /subscriptions/sessions/1234/friendly-name with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.rename(sessionId, \"Finals\");"
           }
         ]
       }
@@ -21266,7 +21762,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// PUT /subscriptions/sessions/1234/schedule with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.reschedule(sessionId, { scheduledStartTime: \"2026-12-01T19:00:00Z\" });"
+            "source": "// PUT /subscriptions/sessions/1234/schedule with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.reschedule(sessionId, { scheduledStartTime: \"2026-12-01T19:00:00Z\" });"
           }
         ]
       }
@@ -21408,7 +21904,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /subscriptions/sessions/1234/cancel-schedule with @splattervault/server 0.1 (preview), Node.js 18+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.cancelSchedule(sessionId);"
+            "source": "// POST /subscriptions/sessions/1234/cancel-schedule with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nawait sv.sessions.subscription.cancelSchedule(sessionId);"
           }
         ]
       }
@@ -21422,6 +21918,10 @@
     {
       "name": "Player data",
       "description": "Each player's saved data (the player store is theirs to write, readonly is yours) and the game's public data, for the game client (player token). The public data needs no credential."
+    },
+    {
+      "name": "Regions",
+      "description": "Where servers can run. POST /regions/nearest picks the region for a group of players before you start a session or claim a pool server (region AUTO on session create does the same). Public and rate limited per calling address."
     },
     {
       "name": "Store",
@@ -21441,7 +21941,7 @@
     },
     {
       "name": "Game-server sessions",
-      "description": "Start, list, rename, reschedule and stop game-server sessions paid with credits or a subscription, claim a warm server from a pool, and read the launch arguments a session may set: the routes the Unity SDK calls. A website sign-in, a personal API key or an organization API key; these routes refuse in the platform's own error shape (PlatformError), and a platform ban as PlatformBanRefusal (403). Their refusals carry no stable code: key your handling on the HTTP status and show message (PlatformError.name is the kind of error, e.g. CONFLICT, not a code to rely on). The API sets no rate limit of its own on these routes: they never answer 429."
+      "description": "Start, list, rename, reschedule and stop game-server sessions paid with credits or a subscription, list your server pools and claim a warm server from one, and read the launch arguments a session may set: the routes the Unity SDK and @splattervault/server call. A website sign-in, a personal API key or an organization API key; these routes refuse in the platform's own error shape (PlatformError), and a platform ban as PlatformBanRefusal (403). Their refusals carry no stable code: key your handling on the HTTP status and show message (PlatformError.name is the kind of error, e.g. CONFLICT, not a code to rely on). The API sets no rate limit of its own on these routes: they never answer 429."
     },
     {
       "name": "Billing",

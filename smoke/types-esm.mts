@@ -1,4 +1,6 @@
-import { SplatterVault, SplatterVaultError, type PlayerTokenClaims, type ServerSession, type StoreTxnResult } from "@splattervault/server";
+import { connectionUrl, SplatterVault, SplatterVaultError, type PlayerTokenClaims, type ServerSession, type StoreTxnResult } from "@splattervault/server";
+import { createServer } from "node:https";
+import { loadTls, watchTls, type TlsReloadInfo } from "@splattervault/server/game-server";
 
 const sv = new SplatterVault({ apiKey: "sv_org_x" });
 export async function typed(): Promise<[ServerSession, StoreTxnResult, PlayerTokenClaims]> {
@@ -10,3 +12,18 @@ export async function typed(): Promise<[ServerSession, StoreTxnResult, PlayerTok
   return [session, txn, claims];
 }
 export const isErr = (e: unknown): e is SplatterVaultError => e instanceof SplatterVaultError;
+
+export async function browserMatch(): Promise<string | null> {
+  const { regions } = await sv.regions.nearest(["198.51.100.23"]);
+  const pools = await sv.serverPools.list();
+  const session = await sv.sessions.create({ gameTypeConfigKey: "g", region: regions[0]?.slug ?? "AUTO", playerIps: ["198.51.100.23"] });
+  void pools;
+  const ready = await sv.sessions.waitUntilReady(session.id, { waitForConnection: true, requireSecureUrl: true });
+  const url: string | undefined = ready.connection?.url;
+  void url;
+  return connectionUrl(ready.connection);
+}
+export function tlsServer(): () => void {
+  const server = createServer(loadTls());
+  return watchTls(server, { intervalMs: 30_000, onReload: (info: TlsReloadInfo) => void info.notAfter });
+}

@@ -7,6 +7,9 @@
     "paths": {
       "@splattervault/server": [
         "./src/index.ts"
+      ],
+      "@splattervault/server/game-server": [
+        "./src/gameServer/index.ts"
       ]
     }
   },

@@ -1,12 +1,14 @@
 /**
- * `@splattervault/server`: the SplatterVault SDK for your game backend and game servers (Node.js 18+).
+ * `@splattervault/server`: the SplatterVault SDK for your game backend and game servers (Node.js 20+).
  *
  * It calls the Studio API with your organization API key, which belongs on servers only. Game clients use a
- * game-client SDK (Unity today) and player tokens.
+ * game-client SDK (Unity, Unreal, Godot) and player tokens. The game process on a SplatterVault server imports
+ * `@splattervault/server/game-server` (its session environment and TLS certificate; no API key).
  *
  * @packageDocumentation
  */
 export { SplatterVault, isBrowserLike, type SplatterVaultOptions } from "./client.js";
+export { connectionUrl } from "./connection.js";
 export {
   SplatterVaultError,
   SDK_ERROR_CODES,
@@ -48,6 +50,7 @@ export { readSessionEnvironment, type SessionEnvironment } from "./sessionEnv.js
 export { Billing } from "./resources/billing.js";
 export { PlayerData, type DataReadQuery, type ErasedPlayersQuery, type GameId } from "./resources/playerData.js";
 export { Players } from "./resources/players.js";
+export { MAX_PLAYER_IPS, Regions } from "./resources/regions.js";
 export {
   Games,
   poolClaimConflict,

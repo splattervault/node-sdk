@@ -5,7 +5,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     // The examples import the package by name; tests run them against the source.
-    alias: { "@splattervault/server": fileURLToPath(new URL("./src/index.ts", import.meta.url)) }
+    alias: [
+      { find: /^@splattervault\/server\/game-server$/, replacement: fileURLToPath(new URL("./src/gameServer/index.ts", import.meta.url)) },
+      { find: /^@splattervault\/server$/, replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)) }
+    ]
   },
   test: {
     environment: "node",

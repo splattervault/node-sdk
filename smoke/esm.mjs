@@ -1,13 +1,19 @@
 import * as sdk from "@splattervault/server";
+import * as gameServer from "@splattervault/server/game-server";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const run = require("./shared.cjs");
-await run(sdk, "esm");
+await run(sdk, "esm", gameServer);
 if (typeof import.meta.resolve === "function") {
   const resolved = import.meta.resolve("@splattervault/server");
   if (!resolved.endsWith("/dist/index.js")) throw new Error(`esm resolved ${resolved}`);
+  const resolvedGs = import.meta.resolve("@splattervault/server/game-server");
+  if (!resolvedGs.endsWith("/dist/game-server.js")) throw new Error(`esm resolved ${resolvedGs}`);
 }
+// The game-server entry, too, is one copy for import and require.
+const gsCjs = require("@splattervault/server/game-server");
+if (gameServer.GameServerTlsError !== gsCjs.GameServerTlsError) throw new Error("import and require loaded two copies of game-server");
 
 // One copy for import and require (no dual-package hazard): the same classes, so instanceof holds both ways.
 const cjs = require("@splattervault/server");

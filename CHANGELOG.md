@@ -4,6 +4,29 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [0.3.0] - 2026-12-06
+
+Region areas. Follows the Studio API description with `GET /regions/areas`, `ServerSession.requestedArea` and the
+`area` of each region row.
+
+### Added
+
+- **Region areas.** A session create's `region` may now be an area id (`us-east`, `us-central`, `us-west`, `europe`,
+  `southeast-asia`, `south-asia`, `oceania`) besides a region code or `AUTO`: the best available region in that area
+  (a free warm pool server there first), and the server never starts outside it. `region` on the session is always the
+  real region; `requestedArea` is the area asked for (null otherwise).
+- `regions.areas({ gameKey?, for? })` (`GET /regions/areas`): the areas a session (`for: "sessions"`, the default) or a
+  pool (`for: "pools"`) can name, each with its regions. A public route; the API key is sent only with a `gameKey`,
+  so a private game's own regions show (new `keyOptional` flag on `OPERATIONS` entries).
+- Types: `RegionArea`, `RegionAreasAnswer`, `RegionAreasQuery`, `NearestRegion`; `area` on `regions.nearest` rows.
+
+### Changed
+
+- A pool's `region` may be an area id: the README and `examples/match-server.ts` match a pool by its region, else by
+  the area covering it.
+- README: declare a ticket launch argument Hidden (a user-configurable value is returned in session listings), and
+  browser games use `connection.url` only, never `connection.host`.
+
 ## [0.2.0] - 2026-12-05
 
 Browser games (`wss://`) and matches near their players. Follows the Studio API description with secure WebSocket

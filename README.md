@@ -73,7 +73,9 @@ async function serverForMatch(match: { id: string; playerIps: string[]; ticket: 
     region: "AUTO", // the region nearest the players...
     playerIps: match.playerIps, // ...as your backend sees them (IPv4/IPv6, at most 32; used to rank, never stored)
     friendlyName: `Match ${match.id}`,
-    // Your own match ticket, as a launch argument your game reads (marked user-configurable in the console).
+    // Your own match ticket, as a launch argument your game declares and reads. Declare it Hidden in the console:
+    // your backend can still set it on every create, and a hidden value is never shown or returned in session
+    // listings (a user-configurable one is). The flag must match the declared one exactly: unknown flags are ignored.
     environmentVariables: { "--match-ticket": match.ticket },
     // Safety stops, in case your backend never says the match is over:
     idleTimeoutMinutes: 10, // 10 minutes after the last player leaves
@@ -107,9 +109,12 @@ waits until the session's `connection` has its `host` and `primaryPort` (a game 
 e.g. `GAME_CRASH`) or `wait_timeout` (`timeoutMs`, default 5 minutes; the message says what was still missing), and
 honours `signal`.
 
-Send players to `connection.host` and `connection.primaryPort` (or `connection.url`), not `slaveIp` and `slavePort`:
-`slavePort` is the room port the server gave the session, which only games launched with `{{slavePort}}` or
-`{{port}}` listen on.
+Send players to `connection.host` and `connection.primaryPort`, not `slaveIp` and `slavePort`: `slavePort` is the room
+port the server gave the session, which only games launched with `{{slavePort}}` or `{{port}}` listen on.
+
+Browser games use `connection.url` only (`wss://<server IP>:<port>`), for players and for your own backend's calls to
+the game server: the certificate is issued for the server's IP address, and `connection.host` can be a DNS name it
+does not cover.
 
 #### Claim a server from a pool yourself
 

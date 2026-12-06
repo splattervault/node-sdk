@@ -28,7 +28,7 @@ module.exports = async function run(sdk, label, gameServer) {
   const { SplatterVault, SplatterVaultError, PlayerTokenError, verifyPlayerToken, readSessionEnvironment, SDK_VERSION, OPERATIONS, connectionUrl } = sdk;
   assert.equal(typeof SplatterVault, "function", `${label}: SplatterVault`);
   assert.match(SDK_VERSION, /^\d+\.\d+\.\d+/);
-  assert.equal(Object.keys(OPERATIONS).length, 50);
+  assert.equal(Object.keys(OPERATIONS).length, 51);
 
   const calls = [];
   const fetch = async (url, init) => {
@@ -70,5 +70,12 @@ module.exports = async function run(sdk, label, gameServer) {
   await sv.regions.nearest(["198.51.100.23"]);
   assert.ok(calls[before].url.endsWith("/regions/nearest"));
   assert.equal(new Headers(calls[before].init.headers).get("x-api-key"), null);
+  // The region areas: public, but with a gameKey the key goes too (a private game's own regions).
+  await sv.regions.areas();
+  await sv.regions.areas({ gameKey: "my-game" });
+  assert.equal(calls[before + 1].url, "http://127.0.0.1:1/rest/regions/areas");
+  assert.equal(new Headers(calls[before + 1].init.headers).get("x-api-key"), null);
+  assert.equal(calls[before + 2].url, "http://127.0.0.1:1/rest/regions/areas?gameKey=my-game");
+  assert.equal(new Headers(calls[before + 2].init.headers).get("x-api-key"), "sv_org_smoke");
   console.log(`${label}: ok (${SDK_VERSION})`);
 };

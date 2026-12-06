@@ -19,6 +19,7 @@ export const SURFACE: Record<string, OperationId> = {
   "serverPools.claim": "serverPools.claim",
   "serverPools.list": "serverPools.list",
   "regions.nearest": "regions.nearest",
+  "regions.areas": "regions.areas",
   "games.getConfigurableArgs": "games.getConfigurableArgs",
 
   "billing.getCredits": "billing.getCredits",

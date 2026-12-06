@@ -162,4 +162,33 @@ describe("examples/match-server.ts nearestPool", () => {
     const far = route(["SFO3", "SFO2", "LAX1", "FRA1"]);
     await expect(nearestPool(client(far.fetch), 9, match.playerIps)).resolves.toBeNull();
   });
+
+  describe("a pool whose region is an area", () => {
+    const areaPools = [
+      { id: 6, name: "US East (area)", gameTypeConfigId: 9, region: "us-east", status: "active", provisioningMode: "live" },
+      { id: 7, name: "Europe (area), other game", gameTypeConfigId: 8, region: "europe", status: "active", provisioningMode: "live" },
+      { id: 8, name: "Frankfurt", gameTypeConfigId: 9, region: "FRA1", status: "active", provisioningMode: "live" }
+    ];
+    const AREA: Record<string, string> = { NYC3: "us-east", TOR1: "us-east", FRA1: "europe", AMS3: "europe", SFO3: "us-west" };
+    const ranked = (slugs: string[]) => ({ regions: slugs.map((slug) => ({ slug, name: slug, area: AREA[slug] ?? null })), basis: "players", playersLocated: 2 });
+    const routeWith = (list: object[], slugs: string[]) =>
+      mockFetch((req) => (req.url.endsWith("/regions/nearest") ? { status: 200, body: ranked(slugs) } : { status: 200, body: list }));
+
+    it("covers each region of its area: the best-ranked region's area pool is taken", async () => {
+      const { fetch } = routeWith(areaPools, ["TOR1", "FRA1"]);
+      await expect(nearestPool(client(fetch), 9, match.playerIps)).resolves.toMatchObject({ id: 6 });
+    });
+
+    it("a pool in the region itself comes before the area pool covering it", async () => {
+      const { fetch } = routeWith([...areaPools, { id: 9, name: "Toronto", gameTypeConfigId: 9, region: "TOR1", status: "active", provisioningMode: "live" }], ["TOR1"]);
+      await expect(nearestPool(client(fetch), 9, match.playerIps)).resolves.toMatchObject({ id: 9 });
+    });
+
+    it("only the game's own area pools, and none for a region outside every area", async () => {
+      const europe = routeWith(areaPools, ["AMS3", "FRA1"]);
+      await expect(nearestPool(client(europe.fetch), 9, match.playerIps)).resolves.toMatchObject({ id: 8 }); // pool 7 is another game's
+      const none = routeWith(areaPools, ["VJNB", "SFO3"]);
+      await expect(nearestPool(client(none.fetch), 9, match.playerIps)).resolves.toBeNull();
+    });
+  });
 });

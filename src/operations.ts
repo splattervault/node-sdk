@@ -13,6 +13,11 @@ export interface OperationSpec {
   read?: true;
   /** A public route (`security: []` in the description): sent WITHOUT the API key, which it does not need. */
   public?: true;
+  /**
+   * A public route that answers more to a caller with the key (`GET /regions/areas`: a private game's own regions).
+   * Sent without the key unless the call asks for it (`withKey`).
+   */
+  keyOptional?: true;
 }
 
 const SLOW = 60_000;
@@ -48,6 +53,8 @@ export const OPERATIONS = {
   "serverPools.list": { method: "GET", path: "/server-pools", retry: "safe" },
   // Public (no credential), "Ranks the regions": a lookup only.
   "regions.nearest": { method: "POST", path: "/regions/nearest", retry: "safe", read: true, public: true },
+  // Public, "List the region areas"; "for a private game, send your API key (X-API-Key) with gameKey".
+  "regions.areas": { method: "GET", path: "/regions/areas", retry: "safe", public: true, keyOptional: true },
 
   // ── Billing ────────────────────────────────────────────────────────────────────────────────────────────────────
   "billing.getCredits": { method: "GET", path: "/credits", retry: "safe" },

@@ -30,6 +30,12 @@ export type PoolClaimAnswer = Schemas["PoolClaimAnswer"];
 export type ServerPool = Schemas["ServerPool"];
 export type NearestRegionsRequest = Schemas["NearestRegionsRequest"];
 export type NearestRegionsAnswer = Schemas["NearestRegionsAnswer"];
+/** One region of `regions.nearest()`: its code (`slug`), name and `area` (an area id, or null). */
+export type NearestRegion = NearestRegionsAnswer["regions"][number];
+export type RegionArea = Schemas["RegionArea"];
+export type RegionAreasAnswer = Schemas["RegionAreasAnswer"];
+/** Options of `regions.areas()`. */
+export type RegionAreasQuery = Query<"regions.areas">;
 /** Filters of `serverPools.list()`. */
 export type ListServerPoolsQuery = Query<"serverPools.list">;
 /** Filters of `sessions.list()` and `sessions.subscription.list()`. */

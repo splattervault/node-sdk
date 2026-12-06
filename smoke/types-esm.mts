@@ -1,4 +1,12 @@
-import { connectionUrl, SplatterVault, SplatterVaultError, type PlayerTokenClaims, type ServerSession, type StoreTxnResult } from "@splattervault/server";
+import {
+  connectionUrl,
+  SplatterVault,
+  SplatterVaultError,
+  type PlayerTokenClaims,
+  type RegionArea,
+  type ServerSession,
+  type StoreTxnResult
+} from "@splattervault/server";
 import { createServer } from "node:https";
 import { loadTls, watchTls, type TlsReloadInfo } from "@splattervault/server/game-server";
 
@@ -22,6 +30,16 @@ export async function browserMatch(): Promise<string | null> {
   const url: string | undefined = ready.connection?.url;
   void url;
   return connectionUrl(ready.connection);
+}
+export async function areaMatch(): Promise<string | null | undefined> {
+  const { areas } = await sv.regions.areas({ gameKey: "g", for: "sessions" });
+  const area: RegionArea | undefined = areas[0];
+  const regions: string[] = area?.regions ?? [];
+  void regions;
+  // @ts-expect-error for is "sessions" or "pools"
+  await sv.regions.areas({ for: "servers" });
+  const session = await sv.sessions.create({ gameTypeConfigKey: "g", region: area?.id ?? "us-east", playerIps: ["198.51.100.23"] });
+  return session.requestedArea;
 }
 export function tlsServer(): () => void {
   const server = createServer(loadTls());

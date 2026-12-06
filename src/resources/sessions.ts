@@ -202,6 +202,10 @@ export class Sessions {
    * Starts a dedicated server for a match (status `Pending` until it is up; poll {@link Sessions.get} for
    * `connection`). Credits are billed per minute while it runs. Never retried by the SDK: a repeat would start a second
    * server, so on a network error look for it with {@link Sessions.list} before trying again.
+   *
+   * `region`: a region code (`"NYC3"`), `"AUTO"` (the region nearest `playerIps`), or an area id from
+   * `sv.regions.areas()` (`"us-east"`: the best available region in that area, never outside it). The answer's
+   * `region` is where the server runs, and `requestedArea` the area you named (else null).
    * @see POST /credits/sessions (`sessions.createCredit`)
    */
   create(body: CreateCreditSessionRequest, options?: RequestOptions): Promise<ServerSession> {
@@ -388,8 +392,10 @@ export class ServerPools {
   /**
    * Your organization's server pools (with an organization API key, which needs org:view_pools), newest first: each
    * one's game (`gameTypeConfigId`), `region`, `status` (only an `active` pool can be claimed from) and `autoClaim`
-   * (a session create for that game, size and region takes a warm server from it by itself). To claim for players,
-   * pick the pool in the best region of `regions.nearest(playerIps)`.
+   * (a session create for that game, size and region or area takes a warm server from it by itself). A pool's
+   * `region` is a region code or an area id (`"us-east"`: its servers run in that area's regions). To claim for
+   * players, rank the regions with `regions.nearest(playerIps)` and, best region first, take a pool in that region or
+   * a pool whose area is that region's `area`. A claimed session's `region` says where its server runs.
    * @see GET /server-pools (`serverPools.list`)
    */
   list(query?: ListServerPoolsQuery, options?: RequestOptions): Promise<ServerPool[]> {

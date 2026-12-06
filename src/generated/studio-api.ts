@@ -197,7 +197,7 @@ export interface paths {
         };
         /**
          * Get configurable launch arguments for a game type
-         * @description Returns only the launch arguments marked as userConfigurable for the given game type
+         * @description Returns only the launch arguments marked as user-configurable, for a session form. A session can set any argument the game declares, Hidden ones included, by its flag (environmentVariables on create, argOverrides on a pool claim).
          */
         get: operations["games.getConfigurableArgs"];
         put?: never;
@@ -800,6 +800,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/regions/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the region areas a session's or a pool's region may name, with their regions
+         * @description The areas (us-east, europe, ...) a session's region may name, each with the regions it may use, in display order. Send an area's id as region on session create for the best available region in that area, for playerIps (else your own address). The session never leaves the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. The session's region is always the region it got, and requestedArea the area you asked for. gameKey: your game's key (or id), so the regions are the ones that game may use, such as Vultr cities switched on for it. Games are private by default: for a private game, send your API key (X-API-Key) with gameKey to see its own regions. Without a credential that may use the game (or for a game that does not exist), the answer is the list for no game. for=pools: the areas a server pool's region may name instead (no game, no credential). An area with no region is left out. No credential is needed otherwise. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After.
+         */
+        get: operations["regions.areas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/server-pools": {
         parameters: {
             query?: never;
@@ -831,7 +851,7 @@ export interface paths {
         put?: never;
         /**
          * Claim a warm server from a pool for a match (SDK/Quest surface — org API key reachable)
-         * @description Starts a session on the pool's oldest warm (idle, already booted) server and answers its ids and how to connect. Caller: a personal pool's owner; for an organization's pool, a member or an organization API key holding org:manage_pools. The pool must be active. Every 409 is PlatformError (name CONFLICT) and only its message tells them apart; none of them leaves a server claimed, so trying again shortly is safe.
+         * @description Starts a session on the pool's oldest warm (idle, already booted) server and answers its ids and how to connect. In a pool whose region is an area, that server may be in any region of the area: the session's region says which. Caller: a personal pool's owner; for an organization's pool, a member or an organization API key holding org:manage_pools. The pool must be active. Every 409 is PlatformError (name CONFLICT) and only its message tells them apart; none of them leaves a server claimed, so trying again shortly is safe.
          */
         post: operations["serverPools.claim"];
         delete?: never;
@@ -2798,9 +2818,9 @@ export interface components {
                 message?: string;
             }[];
         };
-        /** @description How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser players connect to url (wss://) when it is present. */
+        /** @description How players join the server, as the game's owner set it up. Games without browser players: connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser games: use url (wss://) only, never host. */
         SessionConnection: {
-            /** @description The address players connect to (a host name or an IP address). */
+            /** @description The address players of a game without browser players connect to (a host name or an IP address). Browser games: never build a wss:// or https:// address from it (a host name fails the certificate check): use url. */
             host?: string | null;
             /**
              * @description The port players join on. A game launched with the server's room port ({{slavePort}} or {{port}} in a launch argument, as games built on the SplatterVault SDKs are): the session's slavePort, null until the server has started the room. Any other game: its configured "game" port (Minecraft Java 25565, Valheim 2456, ...). Null when neither is known.
@@ -2869,8 +2889,16 @@ export interface components {
              */
             status: string;
             gameType?: string | null;
-            /** @example NYC3 */
+            /**
+             * @description Where the server runs: always a region code, never an area. When the requested region had no capacity, a nearby region from its fallback list (for an area, another region of that area). Read it once the session is Active.
+             * @example NYC3
+             */
             region?: string;
+            /**
+             * @description The area the create asked for when its region was an area id (such as us-east), else null. region is the region the server got inside it.
+             * @example us-east
+             */
+            requestedArea?: string | null;
             mode?: string | null;
             /** Format: date-time */
             scheduledStartTime?: string | null;
@@ -2904,7 +2932,7 @@ export interface components {
             } & {
                 [key: string]: unknown;
             }) | null;
-            /** @description How players join: host and the port they join on (primaryPort). Null until the server has an address. */
+            /** @description How players join: host and the port they join on (primaryPort); browser games: url only. Null until the server has an address. */
             connection?: components["schemas"]["SessionConnection"] | null;
             /** @description True once readyAt is set: the game server has said it is ready for players at least once (its ready signal, or the start of a match). It stays true after the session stops. */
             ready?: boolean;
@@ -2925,14 +2953,14 @@ export interface components {
             /** @description The game's key (game console). */
             gameTypeConfigKey?: string;
             /**
-             * @description A region code, or AUTO to pick the closest to playerIps.
+             * @description Where to start the server. A region code such as NYC3 (any letter case). AUTO: the region closest to playerIps. An area id from GET /regions/areas, such as us-east: the best available region in that area for playerIps (else your own address), and the session stays inside the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. Anything else is 400, before anything is created or charged. When the chosen region has no capacity, the server may start in a nearby region instead (never with a volume or a reserved IP; for an area, only in that area). The session's region always says where it runs, and requestedArea the area you asked for.
              * @example NYC3
              */
             region?: string;
             friendlyName?: string;
             serverName?: string;
             mode?: string;
-            /** @description Launch argument overrides, flag: value (GET /game-types/{id}/configurable-args). */
+            /** @description This session's launch argument values, keyed by the argument's exact flag (e.g. "-maxPlayers"): any argument the game declares, Hidden and dev-only ones included. Values are sent as text; an empty value keeps the default. A key that is not a declared flag is ignored without an error, so a misspelled flag changes nothing. Each value must fit its argument's type, options, limits and pattern, else 400 and nothing is created; an API key of someone who manages the game (the game's own organization key included) skips that check. GET /game-types/{id}/configurable-args lists only the user-configurable arguments. The values of user-configurable arguments are returned with the session (configuredArgs): put secrets in Hidden arguments. */
             environmentVariables?: {
                 [key: string]: unknown;
             };
@@ -2943,7 +2971,7 @@ export interface components {
             scheduledStartTime?: string;
             /** Format: date-time */
             scheduledEndTime?: string;
-            /** @description One of the game's server sizes (the game's default when left out). A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game. */
+            /** @description One of the game's server sizes (the game's default when left out); the TypeScript code on the game's SDK tab in the game console (Servers, then TypeScript) lists their ids. A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game. */
             serverSizeId?: number;
             /** @description Bill the organization (an organization API key fills it in). */
             organizationId?: number;
@@ -2964,7 +2992,7 @@ export interface components {
             autoDestroyOnProcessExit?: boolean | null;
             /** @description Stop after this many minutes with no connections (5-1440). */
             idleTimeoutMinutes?: number | null;
-            /** @description Region AUTO only: the players' addresses (never stored). */
+            /** @description Region AUTO or an area only: the players' addresses (never stored); the region nearest them is picked. */
             playerIps?: string[];
         };
         StopCreditSessionAnswer: {
@@ -2986,7 +3014,7 @@ export interface components {
             message: string;
             session: components["schemas"]["ServerSession"];
         };
-        /** @description Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region, server size and build. */
+        /** @description Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region (or area), server size and build. */
         PoolClaimRequest: {
             /** @description The session's name, shown to players. Offensive language is refused (400) for a person; an organization API key is not filtered. */
             friendlyName?: string;
@@ -3001,7 +3029,7 @@ export interface components {
             scheduledEndTime?: string | null;
             /** @description A launch preset of this game (game console) to start from: its launch argument, config file and environment overrides, under argOverrides and configFileOverrides. 404 when it does not exist, 403 when you may not use it, 400 when it belongs to another game; nothing is claimed then. */
             presetId?: number | null;
-            /** @description Launch argument values, flag: value (values are sent as text), checked against the game's configurable arguments (GET /game-types/{id}/configurable-args): 400 and nothing claimed when one is not allowed. Layered over the pool's own overrides and the preset's. */
+            /** @description Launch argument values, keyed by the argument's exact flag, as environmentVariables on session create: any argument the game declares, Hidden and dev-only ones included (not only those GET /game-types/{id}/configurable-args lists). Values are sent as text. A key that is not a declared flag is ignored without an error. Each value must fit its argument's type, options, limits and pattern, whoever claims: 400 and nothing claimed otherwise. Layered over the pool's own overrides and the preset's. */
             argOverrides?: {
                 [key: string]: string;
             };
@@ -3036,7 +3064,7 @@ export interface components {
             /** @description Null until the server is reachable. For a game launched with the room port ({{slavePort}}), primaryPort is null here: the server has not started the room yet. Wait until the session is ready, then read it from GET /game-sessions/{id}. Browser players: url (wss://) is never in this answer: it appears once the room's game was started with the server's certificate, so wait until the session is ready and read it from GET /game-sessions/{id} too. */
             connection: components["schemas"]["SessionConnection"] | null;
         };
-        /** @description A server pool: warm servers of one game in one region, claimed with POST /server-pools/{id}/claim. Other fields may be present. */
+        /** @description A server pool: warm servers of one game in one region or one area, claimed with POST /server-pools/{id}/claim. Other fields may be present. */
         ServerPool: {
             id: number;
             name: string;
@@ -3048,7 +3076,7 @@ export interface components {
             /** @description The pool's game. */
             gameTypeConfigId: number;
             /**
-             * @description The region its servers run in.
+             * @description The region code its servers run in (one started while that region had no capacity runs in a nearby region), or an area id (such as us-east): each warm server then runs in the best available region of that area. A claimed session's region always says where its server runs.
              * @example NYC3
              */
             region: string;
@@ -3069,7 +3097,7 @@ export interface components {
             fixedCount?: number;
             minInstances?: number;
             maxInstances?: number;
-            /** @description Session create (POST /credits/sessions) for this game, size and region takes a warm server from this pool when one is free. */
+            /** @description Session create (POST /credits/sessions) for this game and size takes a warm server from this pool when one is free: a region pool serves a create naming its region or that region's area (or AUTO picking it), an area pool one naming its area or one of its regions (or AUTO picking one). A create naming an area only takes a server running in that area. */
             autoClaim?: boolean;
             /** @description Other accounts may claim this pool's warm servers (the claimer pays while claimed). */
             shared?: boolean;
@@ -3099,11 +3127,34 @@ export interface components {
                  */
                 slug: string;
                 name: string;
+                /**
+                 * @description The region's area id (GET /regions/areas), or null for a region in none.
+                 * @example us-east
+                 */
+                area?: string | null;
             }[];
             /** @description "players" (ranked for the players placed), "requester" (none placed: ranked for your own address) or "none" (neither placed: the regions' list order). */
             basis: string;
             /** @description How many of playerIps were placed. */
             playersLocated: number;
+        };
+        RegionArea: {
+            /**
+             * @description What to send as region on session create, or as a pool's region, for the best available region in this area. Lower case with hyphens; new areas may be added.
+             * @example us-east
+             */
+            id: string;
+            /**
+             * @description The area's name to show.
+             * @example US East
+             */
+            label: string;
+            /** @description The region codes the area may use, in its own order (the order used when no player can be placed). A session or a pool server of this area always runs in one of them. */
+            regions: string[];
+        };
+        RegionAreasAnswer: {
+            /** @description The areas, in display order. An area with no region to use is left out. */
+            areas: components["schemas"]["RegionArea"][];
         };
         /** @description The fields the Unity SDK reads; others may be present. An organization API key reads its organization's balance (id 0, user, createdAt and updatedAt null). */
         CreditBalance: {
@@ -8401,6 +8452,79 @@ export interface operations {
                 };
             };
             /** @description playerIps is not an array of at most 32 IPv4 or IPv6 addresses. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "regions.areas": {
+        parameters: {
+            query?: {
+                /** @description Your game's key (or its id): the regions that game may use. A private game (the default) needs your API key too, else the answer is as if it were left out. Left out: the regions every game may use. */
+                gameKey?: string;
+                /** @description sessions (the default): the areas session create takes; pools: the areas a server pool takes. */
+                for?: "sessions" | "pools";
+            };
+            header?: {
+                /** @description The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The areas, in display order */
+            200: {
+                headers: {
+                    /** @description `private, max-age=300`: keep the list up to 5 minutes; no shared cache may. */
+                    "Cache-Control"?: string;
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegionAreasAnswer"];
+                };
+            };
+            /** @description Not modified: If-None-Match matched the ETag. */
+            304: {
+                headers: {
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description for is not sessions or pools. */
             400: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];

@@ -4,8 +4,9 @@
 //   node tools/sdk-mock/server.mjs --port 8787 &
 //   SV_MOCK_URL=http://127.0.0.1:8787/rest npm test
 //
-// The mock serves the player-facing routes and the JWKS; it does not serve the organization-key routes (they answer
-// 404 not_found), so those are used here for the transport: retries, Idempotency-Key, timeouts, faults, error shape.
+// The mock serves the player-facing routes, the JWKS and the public region areas; it does not serve the
+// organization-key routes (they answer 404 not_found), so those are used here for the transport: retries,
+// Idempotency-Key, timeouts, faults, error shape.
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createPlayerTokenVerifier, PlayerTokenError, SplatterVault, SplatterVaultError, verifyPlayerToken } from "../src/index.js";
@@ -13,6 +14,7 @@ import { createPlayerTokenVerifier, PlayerTokenError, SplatterVault, SplatterVau
 const MOCK = process.env.SV_MOCK_URL?.replace(/\/+$/, "").replace(/\/rest$/, "");
 const REST = `${MOCK}/rest`;
 const GAME_ID = 4242;
+const GAME_KEY = "org_SvMockGame_1763164800000_5eed0001";
 const PLAYER = "8f14e45f-ceea-467f-a8f1-2a0e3f5b1c9d";
 
 interface LoggedRequest {
@@ -92,6 +94,33 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       const verifier = createPlayerTokenVerifier({ baseUrl: REST, gameId: GAME_ID, minRefetchIntervalMs: 0 });
       await expect(verifier.verify(guest.token)).rejects.toMatchObject({ code: "keys_unavailable" });
       await expect(verifier.verify(guest.token)).resolves.toBeTruthy();
+    });
+  });
+
+  describe("region areas (public; the API key only with a gameKey)", () => {
+    it("lists the areas without the key, and the test game's own Vultr city with it", async () => {
+      const plain = await sv().regions.areas();
+      expect(plain.areas.map((a) => a.id)).toEqual(["us-east", "us-central", "us-west", "europe", "southeast-asia", "south-asia", "oceania"]);
+      expect(plain.areas[0]).toEqual({ id: "us-east", label: "US East", regions: ["NYC3", "NYC1", "TOR1", "ATL1"] });
+
+      const own = await sv().regions.areas({ gameKey: GAME_KEY });
+      expect(own.areas[0]!.regions).toEqual(["NYC3", "NYC1", "TOR1", "ATL1", "VMIA"]);
+      const pools = await sv().regions.areas({ for: "pools", gameKey: GAME_KEY });
+      expect(pools).toEqual(plain);
+
+      const logged = await requests("/regions/areas");
+      expect(logged.map((r) => [r.status, r.headers.xApiKey])).toEqual([
+        [200, false],
+        [200, true],
+        [200, false]
+      ]);
+    });
+
+    it("a lookup: retried through a 503 and a dropped connection", async () => {
+      await fault({ match: "/regions/areas", status: 503, times: 1 });
+      await fault({ match: "/regions/areas", drop: true, times: 1 });
+      await expect(sv().regions.areas({ gameKey: String(GAME_ID) })).resolves.toMatchObject({ areas: expect.any(Array) });
+      expect((await requests("/regions/areas")).map((r) => r.status)).toEqual([503, "dropped", 200]);
     });
   });
 

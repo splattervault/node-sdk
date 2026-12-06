@@ -59,8 +59,8 @@ One client per process is enough; it is safe to share.
 ### Give a match a dedicated server
 
 When your matchmaker forms a match, start a session **near its players**: region `AUTO` with the players' addresses
-picks the region nearest them, and when one of your pools in that region has **auto-claim** on, the session gets a
-warm server from it (already running: seconds) instead of a new one (about a minute):
+picks the region nearest them, and when one of your pools in that region (or in its area) has **auto-claim** on, the
+session gets a warm server from it (already running: seconds) instead of a new one (about a minute):
 
 ```ts
 import { connectionUrl, SplatterVault } from "@splattervault/server";
@@ -116,6 +116,24 @@ Browser games use `connection.url` only (`wss://<server IP>:<port>`), for player
 the game server: the certificate is issued for the server's IP address, and `connection.host` can be a DNS name it
 does not cover.
 
+#### Keep a match in an area
+
+`region` also takes an **area** id: `us-east`, `us-central`, `us-west`, `europe`, `southeast-asia`, `south-asia` or
+`oceania`. The session starts in the best available region of that area for `playerIps` (else your server's address)
+and never leaves it, a warm pool server included: when no region of the area can take it, the create is 400. The
+session's `region` is where it runs, and `requestedArea` the area you named (null for a region code or `AUTO`).
+
+```ts
+const { areas } = await sv.regions.areas({ gameKey: "my-game" });
+// [{ id: "us-east", label: "US East", regions: ["NYC3", "NYC1", "TOR1", ...] }, ...]
+const session = await sv.sessions.create({ gameTypeConfigKey: "my-game", region: "us-east", playerIps });
+```
+
+`sv.regions.areas()` lists the areas with their regions, in display order. With your `gameKey` it lists the regions
+your game may use (such as the Vultr cities switched on for it); games are private by default, so with a `gameKey`
+the SDK sends your API key, and without one it sends none (a public route, 120 requests a minute per address).
+`{ for: "pools" }` lists the areas a pool's region may name. New areas may be added: treat an id as any string.
+
 #### Claim a server from a pool yourself
 
 Pools without auto-claim (or a pool you pick yourself) are claimed directly. A claim takes the same per-match
@@ -152,9 +170,12 @@ async function claimForMatch(sv: SplatterVault, poolId: number, match: { id: str
 ```
 
 To pick the pool nearest the players: `sv.regions.nearest(playerIps)` ranks the regions the way region `AUTO` does
-(a public route: the SDK sends it without your API key; 120 requests a minute per address), and
+(a public route: the SDK sends it without your API key; 120 requests a minute per address), each with its `area`, and
 `sv.serverPools.list()` lists your organization's pools with their `region`, `status` and `autoClaim` (needs
-org:view_pools). `nearestPool()` in [examples/match-server.ts](examples/match-server.ts) puts the two together.
+org:view_pools). A pool's `region` is a region code or an area id (its servers then run in that area's regions): for
+each ranked region, take a pool in that region, else a pool whose region is that region's `area`. The claimed
+session's `region` says where its server runs. `nearestPool()` in [examples/match-server.ts](examples/match-server.ts)
+puts the two together.
 
 Creating a session, stopping one and claiming a pool server are **never retried by the SDK** (a repeat could start or
 claim a second server). After a network error, look for the session with `sv.sessions.list()` before trying again.
@@ -371,9 +392,9 @@ operation's codes are listed in the [Studio API reference](https://splattervault
 
 Rate limits: the studio routes (player sign-in, player data, the store) answer `429 rate_limited` with `Retry-After`
 when a key or a player sends too much. The game-server session and billing routes set no rate limit of their own:
-they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` (public) is
-limited per calling address: its 429 has no code (`code` null, `status` 429) and `retryAfter` from the answer's
-`X-RateLimit-Reset`.
+they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` and
+`regions.areas` (public) are limited per calling address: their 429 has no code (`code` null, `status` 429) and
+`retryAfter` from the answer's `X-RateLimit-Reset`.
 
 ## Retries, timeouts and cancellation
 
@@ -449,7 +470,7 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 | `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `rename`, `reschedule`, `cancelSchedule` |
 | `sv.sessions.subscription` | `create`, `list`, `stop`, `rename`, `reschedule`, `cancelSchedule` (subscription-billed) |
 | `sv.serverPools` | `claim`, `list` |
-| `sv.regions` | `nearest` |
+| `sv.regions` | `nearest`, `areas` |
 | `sv.games` | `getConfigurableArgs` |
 | `sv.billing` | `getCredits`, `getCreditStats`, `getOrgCredits`, `getOrgSubscriptions`, `getOrgCreditsById`, `getOrgSubscriptionById`, `getSubscriptions`, `getUsage` |
 | `sv.players` | `signIn`, `import`, `erase` |

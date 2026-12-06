@@ -3,7 +3,8 @@
 // - Region "AUTO" + the players' addresses: the region nearest them. With one of your pools there set to auto-claim,
 //   the session gets a warm server from it (seconds); otherwise a new one starts (about a minute).
 // - Or claim a pool you pick yourself (SV_POOL_ID; or SV_POOL_ID=nearest with SV_GAME_TYPE_ID: your pool of that game
-//   nearest the players), falling back to a new session when it has no idle server.
+//   nearest the players, in a region or an area such as us-east), falling back to a new session when it has no idle
+//   server.
 // - Wait until the game is ready and players can be sent to it; for a browser game, until it has its wss:// URL.
 // - Your own match ticket goes to the game as a launch argument (or your game server fetches it from you by the
 //   session's join code); players get the URL and their ticket from you.
@@ -114,12 +115,18 @@ const NEAR_REGIONS = 3;
 /**
  * Your active pool of this game nearest the players (in one of the 3 regions ranked best for them), or null: then
  * create the session with region "AUTO" instead. Pools with auto-claim on are used by that create anyway.
+ *
+ * A pool's region is a region code ("NYC3") or an area id ("us-east", whose servers run in that area's regions): for
+ * each ranked region, a pool in that region is taken first, then a pool whose area holds it. An area pool's server
+ * may run in another region of the area: the claimed session's region says which.
  */
 export async function nearestPool(sv: SplatterVault, gameTypeConfigId: number, playerIps: string[]): Promise<ServerPool | null> {
   const [{ regions }, pools] = await Promise.all([sv.regions.nearest(playerIps), sv.serverPools.list()]);
   const usable = pools.filter((p) => p.gameTypeConfigId === gameTypeConfigId && p.status === "active" && p.provisioningMode !== "dry_run");
   for (const region of regions.slice(0, NEAR_REGIONS)) {
-    const pool = usable.find((p) => p.region === region.slug);
+    const pool =
+      usable.find((p) => p.region.toUpperCase() === region.slug.toUpperCase()) ??
+      (region.area ? usable.find((p) => p.region.toLowerCase() === region.area) : undefined);
     if (pool) return pool;
   }
   return null;

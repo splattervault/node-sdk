@@ -71,6 +71,8 @@ export interface CallInput {
   options?: IdempotentRequestOptions | undefined;
   /** For `"if-version"` operations: true when every op carries `ifVersion` (the call may then be retried). */
   conditional?: boolean;
+  /** For a `keyOptional` public operation: send the API key with this call. Ignored by every other operation. */
+  withKey?: boolean;
 }
 
 /** The header an `Idempotency-Key` must match: 1-128 visible ASCII characters. */
@@ -181,8 +183,9 @@ export class HttpClient {
     if (names.includes("if-none-match") && !names.includes("cache-control")) headers["Cache-Control"] = "max-age=0";
     headers["Accept"] = "application/json";
     headers["User-Agent"] = this.#config.userAgent;
-    // A public route gets no key: it needs none, and the key goes nowhere it is not needed.
-    if (!("public" in op)) headers["X-API-Key"] = this.#config.apiKey;
+    // A public route gets no key: it needs none, and the key goes nowhere it is not needed. A `keyOptional` one gets
+    // it only for a call that asks (`withKey`: one the key changes the answer of).
+    if (!("public" in op) || ("keyOptional" in op && input.withKey === true)) headers["X-API-Key"] = this.#config.apiKey;
     let body: string | undefined;
     if (input.body !== undefined) {
       headers["Content-Type"] = "application/json";

@@ -3,7 +3,7 @@
   "info": {
     "version": "1.0.0",
     "title": "SplatterVault Studio API",
-    "description": "The routes your game and your backend call: player sign-in (platform proofs, SplatterVault email accounts and guests), player data (each player's saved data and the game's data), the store (virtual currencies, items, purchases), the game-server session, server pool and billing routes the Unity SDK and `@splattervault/server` call (the Unity SDK's account sign-in routes are in the full reference at `/docs`), and the public region ranking (`POST /regions/nearest`).\n\n**Credentials.** The game client sends a player token from a sign-in (`Authorization: Bearer <player token>`, about an hour; refresh or sign in again). Your backend sends an organization API key (`X-API-Key: sv_org_...`) holding the route's permission: never put one in a game build. Sign-in exchanges, the public keys, a game's public data and the region ranking need no credential. Each operation lists what it accepts.\n\n**Errors.** Studio routes (`/player-auth`, `/player-data`, `/studio-data`, `/store`) refuse with `{ \"error\": \"<code>\", \"message\": \"<sentence>\" }` (some refusals add `details`, see StudioError): key your handling on `error`, show `message`. Each response lists the codes it may carry; the set is open, so handle an unknown code by its HTTP status. On a studio route every 429 carries `Retry-After`, and so does a 503 `data_busy`. Every answer of a studio route is `Cache-Control: no-store` unless it says otherwise. The game-server session, server pool and billing routes refuse in the platform's own shape, with no stable code (PlatformError), and never answer 429. The public `POST /regions/nearest` is limited to 120 requests a minute per calling address: its 429 is `{ \"success\": false, \"error\": \"<sentence>\" }` with `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (Unix time in seconds, when the window ends) and no `Retry-After`; its other refusals are PlatformError.\n\nCodes any studio route may answer, listed on each route by name: `unauthorized` (401, an `X-API-Key` was sent that is not a valid key), `banned` (403, the address or account is banned from SplatterVault; `details` holds its `type` and `scopes`), `forbidden` (403, on a change: a browser sent a website sign-in cookie without the CSRF header; send no cookies), `bad_request` (400: the body is not JSON, not sent as `application/json`, not a JSON object, or larger than its route's cap, never 413: 16 KiB on `/player-auth` (1 MiB for the player import), 64 KiB on `/player-data`, 2 MiB on `/studio-data` (8 MiB for its import), 64 KiB on `/store` (5 MiB for its imports)), `internal_error` (500, try again later) and `not_found` (404, no such route). Player routes add `token_invalid`, `token_expired` and `player_deleted` (401: sign in again), `rate_limited` (429, 60 requests a minute per player, whatever the token or game) and `player_sign_in_disabled` (503).\n\n**Caching.** Every GET answer carries a weak `ETag`: send it back as `If-None-Match` for a 304 with no body while nothing changed. Send `Cache-Control: max-age=0` with it, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with `If-None-Match` unless you set Cache-Control yourself.\n\n**Request ids.** Every answer carries `x-request-id`: the one you sent, else one the server made. Quote it when reporting a problem.\n\n**Changes.** Store changes take an `Idempotency-Key` header: send the same key and request again to retry safely. `idempotency_conflict` (409) means the key came with a different request, or while the first request with it was still being written: re-sending the identical request after a short wait is safe.",
+    "description": "The routes your game and your backend call: player sign-in (platform proofs, SplatterVault email accounts and guests), player data (each player's saved data and the game's data), the store (virtual currencies, items, purchases), the game-server session, server pool and billing routes the Unity SDK and `@splattervault/server` call (the Unity SDK's account sign-in routes are in the full reference at `/docs`), and the public region ranking (`POST /regions/nearest`) and region areas (`GET /regions/areas`).\n\n**Credentials.** The game client sends a player token from a sign-in (`Authorization: Bearer <player token>`, about an hour; refresh or sign in again). Your backend sends an organization API key (`X-API-Key: sv_org_...`) holding the route's permission: never put one in a game build. Sign-in exchanges, the public keys, a game's public data, the region ranking and the region areas need no credential. Each operation lists what it accepts.\n\n**Errors.** Studio routes (`/player-auth`, `/player-data`, `/studio-data`, `/store`) refuse with `{ \"error\": \"<code>\", \"message\": \"<sentence>\" }` (some refusals add `details`, see StudioError): key your handling on `error`, show `message`. Each response lists the codes it may carry; the set is open, so handle an unknown code by its HTTP status. On a studio route every 429 carries `Retry-After`, and so does a 503 `data_busy`. Every answer of a studio route is `Cache-Control: no-store` unless it says otherwise. The game-server session, server pool and billing routes refuse in the platform's own shape, with no stable code (PlatformError), and never answer 429. The public `POST /regions/nearest` and `GET /regions/areas` are each limited to 120 requests a minute per calling address: their 429 is `{ \"success\": false, \"error\": \"<sentence>\" }` with `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (Unix time in seconds, when the window ends) and no `Retry-After`; their other refusals are PlatformError.\n\nCodes any studio route may answer, listed on each route by name: `unauthorized` (401, an `X-API-Key` was sent that is not a valid key), `banned` (403, the address or account is banned from SplatterVault; `details` holds its `type` and `scopes`), `forbidden` (403, on a change: a browser sent a website sign-in cookie without the CSRF header; send no cookies), `bad_request` (400: the body is not JSON, not sent as `application/json`, not a JSON object, or larger than its route's cap, never 413: 16 KiB on `/player-auth` (1 MiB for the player import), 64 KiB on `/player-data`, 2 MiB on `/studio-data` (8 MiB for its import), 64 KiB on `/store` (5 MiB for its imports)), `internal_error` (500, try again later) and `not_found` (404, no such route). Player routes add `token_invalid`, `token_expired` and `player_deleted` (401: sign in again), `rate_limited` (429, 60 requests a minute per player, whatever the token or game) and `player_sign_in_disabled` (503).\n\n**Caching.** Every GET answer carries a weak `ETag`: send it back as `If-None-Match` for a 304 with no body while nothing changed. Send `Cache-Control: max-age=0` with it, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with `If-None-Match` unless you set Cache-Control yourself.\n\n**Request ids.** Every answer carries `x-request-id`: the one you sent, else one the server made. Quote it when reporting a problem.\n\n**Changes.** Store changes take an `Idempotency-Key` header: send the same key and request again to retry safely. `idempotency_conflict` (409) means the key came with a different request, or while the first request with it was still being written: re-sending the identical request after a short wait is safe.",
     "contact": {
       "name": "SplatterVault",
       "url": "https://splattervault.com/developers"
@@ -3387,7 +3387,7 @@
         "properties": {
           "host": {
             "type": "string",
-            "description": "The address players connect to (a host name or an IP address).",
+            "description": "The address players of a game without browser players connect to (a host name or an IP address). Browser games: never build a wss:// or https:// address from it (a host name fails the certificate check): use url.",
             "nullable": true
           },
           "primaryPort": {
@@ -3500,7 +3500,7 @@
             "format": "date-time"
           }
         },
-        "description": "How players join the server, as the game's owner set it up. Connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser players connect to url (wss://) when it is present.",
+        "description": "How players join the server, as the game's owner set it up. Games without browser players: connect players to host and primaryPort (not to slaveIp and slavePort: slavePort is the server's room port, which only games launched with {{slavePort}} listen on). Browser games: use url (wss://) only, never host.",
         "additionalProperties": true
       },
       "ServerSession": {
@@ -3536,7 +3536,14 @@
           },
           "region": {
             "type": "string",
+            "description": "Where the server runs: always a region code, never an area. When the requested region had no capacity, a nearby region from its fallback list (for an area, another region of that area). Read it once the session is Active.",
             "example": "NYC3"
+          },
+          "requestedArea": {
+            "type": "string",
+            "description": "The area the create asked for when its region was an area id (such as us-east), else null. region is the region the server got inside it.",
+            "nullable": true,
+            "example": "us-east"
           },
           "mode": {
             "type": "string",
@@ -3633,7 +3640,7 @@
               }
             ],
             "nullable": true,
-            "description": "How players join: host and the port they join on (primaryPort). Null until the server has an address."
+            "description": "How players join: host and the port they join on (primaryPort); browser games: url only. Null until the server has an address."
           },
           "ready": {
             "type": "boolean",
@@ -3664,7 +3671,7 @@
           },
           "region": {
             "type": "string",
-            "description": "A region code, or AUTO to pick the closest to playerIps.",
+            "description": "Where to start the server. A region code such as NYC3 (any letter case). AUTO: the region closest to playerIps. An area id from GET /regions/areas, such as us-east: the best available region in that area for playerIps (else your own address), and the session stays inside the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. Anything else is 400, before anything is created or charged. When the chosen region has no capacity, the server may start in a nearby region instead (never with a volume or a reserved IP; for an area, only in that area). The session's region always says where it runs, and requestedArea the area you asked for.",
             "example": "NYC3"
           },
           "friendlyName": {
@@ -3679,7 +3686,7 @@
           "environmentVariables": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Launch argument overrides, flag: value (GET /game-types/{id}/configurable-args)."
+            "description": "This session's launch argument values, keyed by the argument's exact flag (e.g. \"-maxPlayers\"): any argument the game declares, Hidden and dev-only ones included. Values are sent as text; an empty value keeps the default. A key that is not a declared flag is ignored without an error, so a misspelled flag changes nothing. Each value must fit its argument's type, options, limits and pattern, else 400 and nothing is created; an API key of someone who manages the game (the game's own organization key included) skips that check. GET /game-types/{id}/configurable-args lists only the user-configurable arguments. The values of user-configurable arguments are returned with the session (configuredArgs): put secrets in Hidden arguments."
           },
           "scheduledStartTime": {
             "type": "string",
@@ -3692,7 +3699,7 @@
           },
           "serverSizeId": {
             "type": "integer",
-            "description": "One of the game's server sizes (the game's default when left out). A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game."
+            "description": "One of the game's server sizes (the game's default when left out); the TypeScript code on the game's SDK tab in the game console (Servers, then TypeScript) lists their ids. A size whose disk is too small for the game is refused with 400 before anything is created or charged: it could never start the game."
           },
           "organizationId": {
             "type": "integer",
@@ -3747,7 +3754,7 @@
               "type": "string"
             },
             "maxItems": 32,
-            "description": "Region AUTO only: the players' addresses (never stored)."
+            "description": "Region AUTO or an area only: the players' addresses (never stored); the region nearest them is picked."
           }
         }
       },
@@ -3846,7 +3853,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Launch argument values, flag: value (values are sent as text), checked against the game's configurable arguments (GET /game-types/{id}/configurable-args): 400 and nothing claimed when one is not allowed. Layered over the pool's own overrides and the preset's."
+            "description": "Launch argument values, keyed by the argument's exact flag, as environmentVariables on session create: any argument the game declares, Hidden and dev-only ones included (not only those GET /game-types/{id}/configurable-args lists). Values are sent as text. A key that is not a declared flag is ignored without an error. Each value must fit its argument's type, options, limits and pattern, whoever claims: 400 and nothing claimed otherwise. Layered over the pool's own overrides and the preset's."
           },
           "configFileOverrides": {
             "type": "object",
@@ -3908,7 +3915,7 @@
             "minimum": 1
           }
         },
-        "description": "Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region, server size and build."
+        "description": "Every field is optional: an empty body starts the pool's game as the pool is set up. The pool fixes the game, region (or area), server size and build."
       },
       "PoolClaimAnswer": {
         "type": "object",
@@ -3971,7 +3978,7 @@
           },
           "region": {
             "type": "string",
-            "description": "The region its servers run in.",
+            "description": "The region code its servers run in (one started while that region had no capacity runs in a nearby region), or an area id (such as us-east): each warm server then runs in the best available region of that area. A claimed session's region always says where its server runs.",
             "example": "NYC3"
           },
           "serverSizeId": {
@@ -4004,7 +4011,7 @@
           },
           "autoClaim": {
             "type": "boolean",
-            "description": "Session create (POST /credits/sessions) for this game, size and region takes a warm server from this pool when one is free."
+            "description": "Session create (POST /credits/sessions) for this game and size takes a warm server from this pool when one is free: a region pool serves a create naming its region or that region's area (or AUTO picking it), an area pool one naming its area or one of its regions (or AUTO picking one). A create naming an area only takes a server running in that area."
           },
           "shared": {
             "type": "boolean",
@@ -4032,7 +4039,7 @@
             "format": "date-time"
           }
         },
-        "description": "A server pool: warm servers of one game in one region, claimed with POST /server-pools/{id}/claim. Other fields may be present.",
+        "description": "A server pool: warm servers of one game in one region or one area, claimed with POST /server-pools/{id}/claim. Other fields may be present.",
         "additionalProperties": true
       },
       "NearestRegionsRequest": {
@@ -4073,6 +4080,12 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "area": {
+                  "type": "string",
+                  "description": "The region's area id (GET /regions/areas), or null for a region in none.",
+                  "nullable": true,
+                  "example": "us-east"
                 }
               }
             },
@@ -4085,6 +4098,49 @@
           "playersLocated": {
             "type": "integer",
             "description": "How many of playerIps were placed."
+          }
+        }
+      },
+      "RegionArea": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "regions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What to send as region on session create, or as a pool's region, for the best available region in this area. Lower case with hyphens; new areas may be added.",
+            "example": "us-east"
+          },
+          "label": {
+            "type": "string",
+            "description": "The area's name to show.",
+            "example": "US East"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "NYC3"
+            },
+            "description": "The region codes the area may use, in its own order (the order used when no player can be placed). A session or a pool server of this area always runs in one of them."
+          }
+        }
+      },
+      "RegionAreasAnswer": {
+        "type": "object",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegionArea"
+            },
+            "description": "The areas, in display order. An area with no region to use is left out."
           }
         }
       },
@@ -4921,12 +4977,12 @@
           {
             "lang": "Shell",
             "label": "curl",
-            "source": "# Never resend a create after a lost answer: list the sessions first (a repeat starts a second server).\ncurl -X POST 'https://splattervault.com/rest/credits/sessions' \\\n  -H \"X-API-Key: $SV_API_KEY\" \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"gameTypeConfigKey\":\"YOUR_GAME_KEY\",\"region\":\"NYC3\",\"friendlyName\":\"Match 981\",\"idleTimeoutMinutes\":15}'"
+            "source": "# Never resend a create after a lost answer: list the sessions first (a repeat starts a second server).\ncurl -X POST 'https://splattervault.com/rest/credits/sessions' \\\n  -H \"X-API-Key: $SV_API_KEY\" \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"gameTypeConfigKey\":\"YOUR_GAME_KEY\",\"region\":\"us-east\",\"friendlyName\":\"Match 981\",\"idleTimeoutMinutes\":15}'"
           },
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /credits/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.create({\n  gameTypeConfigKey: \"YOUR_GAME_KEY\", region: \"NYC3\", friendlyName: \"Match 981\",\n  idleTimeoutMinutes: 15 // stops itself 15 minutes after the last player leaves\n});\n// Never retried by the SDK (a repeat would start a second server). Then wait until the game says it is ready:\nconst ready = await sv.sessions.waitUntilReady(session.id); // ready.connection: how players connect"
+            "source": "// POST /credits/sessions with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.create({\n  gameTypeConfigKey: \"YOUR_GAME_KEY\", friendlyName: \"Match 981\",\n  region: \"us-east\", // an area (GET /regions/areas): its best available region. Or a code such as NYC3, or AUTO\n  idleTimeoutMinutes: 15 // stops itself 15 minutes after the last player leaves\n});\n// Never retried by the SDK (a repeat would start a second server). Then wait until the game says it is ready:\nconst ready = await sv.sessions.waitUntilReady(session.id); // ready.connection: how players connect\n// Browser games: wait with { requireSecureUrl: true } instead, and send players only ready.connection.url (wss://).\n// ready.region: the region it got inside US East (never an area). The REST answer also has requestedArea\n// (\"us-east\"), not yet in the types of @splattervault/server 0.2.0."
           }
         ]
       },
@@ -5985,7 +6041,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /game-sessions/1234 with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.get(sessionId);\n// status Active: the server is up; ready: the game said it is ready for players (readyAt, readyDeadlineAt).\n// Players join on connection.host and connection.primaryPort (slavePort is the server's room port, not always the game's).\nif (session.status === \"Active\" && session.connection) console.log(session.connection.host, session.connection.primaryPort);"
+            "source": "// GET /game-sessions/1234 with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst session = await sv.sessions.get(sessionId);\n// status Active: the server is up; ready: the game said it is ready for players (readyAt, readyDeadlineAt).\n// Games without browser players: players join on connection.host and connection.primaryPort (slavePort is the\n// server's room port, not always the game's). Browser games: connection.url (wss://, the server's IP) only, never\n// host: it may be a host name, which the server's certificate does not cover.\nif (session.status === \"Active\" && session.connection) console.log(session.connection.host, session.connection.primaryPort);"
           }
         ]
       }
@@ -6084,7 +6140,7 @@
             }
           }
         },
-        "description": "Returns only the launch arguments marked as userConfigurable for the given game type",
+        "description": "Returns only the launch arguments marked as user-configurable, for a session form. A session can set any argument the game declares, Hidden ones included, by its flag (environmentVariables on create, argOverrides on a pool claim).",
         "summary": "Get configurable launch arguments for a game type",
         "operationId": "games.getConfigurableArgs",
         "tags": [
@@ -13482,7 +13538,153 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /regions/nearest with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Your match server knows the players' addresses; none is stored.\nconst { regions, basis } = await sv.regions.nearest([\"198.51.100.23\", \"203.0.113.54\"]);\nconst best = regions[0].slug; // e.g. NYC3: start the session there, or claim from your pool in that region"
+            "source": "// POST /regions/nearest with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// Your match server knows the players' addresses; none is stored.\nconst { regions, basis } = await sv.regions.nearest([\"198.51.100.23\", \"203.0.113.54\"]);\nconst best = regions[0].slug; // e.g. NYC3: start the session there, or claim from your pool in that region\n// or from a pool covering its area. Each REST region row also has area (such as us-east), not yet in the types\n// of @splattervault/server 0.2.0: GET /regions/areas lists each area's regions."
+          }
+        ]
+      }
+    },
+    "/regions/areas": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The areas, in display order",
+            "headers": {
+              "Cache-Control": {
+                "description": "`private, max-age=300`: keep the list up to 5 minutes; no shared cache may.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegionAreasAnswer"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the ETag.",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "description": "for is not sessions or pools.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformBanRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The areas (us-east, europe, ...) a session's region may name, each with the regions it may use, in display order. Send an area's id as region on session create for the best available region in that area, for playerIps (else your own address). The session never leaves the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. The session's region is always the region it got, and requestedArea the area you asked for. gameKey: your game's key (or id), so the regions are the ones that game may use, such as Vultr cities switched on for it. Games are private by default: for a private game, send your API key (X-API-Key) with gameKey to see its own regions. Without a credential that may use the game (or for a game that does not exist), the answer is the list for no game. for=pools: the areas a server pool's region may name instead (no game, no credential). An area with no region is left out. No credential is needed otherwise. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After.",
+        "summary": "List the region areas a session's or a pool's region may name, with their regions",
+        "operationId": "regions.areas",
+        "tags": [
+          "Regions"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "gameKey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Your game's key (or its id): the regions that game may use. A private game (the default) needs your API key too, else the answer is as if it were left out. Left out: the regions every game may use."
+          },
+          {
+            "in": "query",
+            "name": "for",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sessions",
+                "pools"
+              ]
+            },
+            "description": "sessions (the default): the areas session create takes; pools: the areas a server pool takes."
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# No API key needed, except for a private game (games are private by default): send your API key with your game's key to see its own regions (e.g. Vultr cities). Send an area's id as a session's region: the best available region there.\ncurl -X GET 'https://splattervault.com/rest/regions/areas'"
           }
         ]
       }
@@ -13627,7 +13829,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// GET /server-pools with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst pools = await sv.serverPools.list(); // the key's organization's pools, newest first\nconst pool = pools.find((p) => p.status === \"active\" && p.region === \"NYC3\");"
+            "source": "// GET /server-pools with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst pools = await sv.serverPools.list(); // the key's organization's pools, newest first\n// p.region: a region code such as NYC3, or an area id such as \"us-east\" (warm servers anywhere in that area).\n// A pool in the region you picked, else one covering its area (GET /regions/areas lists each area's regions).\nconst active = pools.filter((p) => p.status === \"active\");\nconst pool = active.find((p) => p.region === \"NYC3\") ?? active.find((p) => p.region === \"us-east\");"
           }
         ]
       }
@@ -13784,7 +13986,7 @@
             "orgApiKey": []
           }
         ],
-        "description": "Starts a session on the pool's oldest warm (idle, already booted) server and answers its ids and how to connect. Caller: a personal pool's owner; for an organization's pool, a member or an organization API key holding org:manage_pools. The pool must be active. Every 409 is PlatformError (name CONFLICT) and only its message tells them apart; none of them leaves a server claimed, so trying again shortly is safe.",
+        "description": "Starts a session on the pool's oldest warm (idle, already booted) server and answers its ids and how to connect. In a pool whose region is an area, that server may be in any region of the area: the session's region says which. Caller: a personal pool's owner; for an organization's pool, a member or an organization API key holding org:manage_pools. The pool must be active. Every 409 is PlatformError (name CONFLICT) and only its message tells them apart; none of them leaves a server claimed, so trying again shortly is safe.",
         "x-codeSamples": [
           {
             "lang": "Shell",
@@ -13794,7 +13996,7 @@
           {
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
-            "source": "// POST /server-pools/12/claim with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError, connectionUrl } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\ntry {\n  const { sessionId } = await sv.serverPools.claim(12, { friendlyName: \"Ranked 12\", mode: \"Ranked\" });\n  // A game launched with {{slavePort}} has no connection.primaryPort yet: wait until the server has started the room.\n  const ready = await sv.sessions.waitUntilReady(sessionId, { waitForConnection: true });\n  // Players join on ready.connection.host and ready.connection.primaryPort. Browser games (browser players on):\n  // the wss:// address once the room's game was started with its certificate, else null ({ requireSecureUrl: true } waits).\n  const url = connectionUrl(ready.connection);\n} catch (err) {\n  // 409: no warm server free right now: start a new session instead. Never retried by the SDK (a second server).\n  if (!(err instanceof SplatterVaultError) || err.status !== 409) throw err;\n}"
+            "source": "// POST /server-pools/12/claim with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault, SplatterVaultError, connectionUrl } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\ntry {\n  const { sessionId } = await sv.serverPools.claim(12, { friendlyName: \"Ranked 12\", mode: \"Ranked\" });\n  // A game launched with {{slavePort}} has no connection.primaryPort yet: wait until the server has started the room.\n  const ready = await sv.sessions.waitUntilReady(sessionId, { waitForConnection: true });\n  // Games without browser players: players join on ready.connection.host and ready.connection.primaryPort.\n  // Browser games: only this wss:// address (never host), once the room's game was started with its certificate,\n  // else null ({ requireSecureUrl: true } waits).\n  const url = connectionUrl(ready.connection);\n} catch (err) {\n  // 409: no warm server free right now: start a new session instead. Never retried by the SDK (a second server).\n  if (!(err instanceof SplatterVaultError) || err.status !== 409) throw err;\n}"
           }
         ]
       }
@@ -21921,7 +22123,7 @@
     },
     {
       "name": "Regions",
-      "description": "Where servers can run. POST /regions/nearest picks the region for a group of players before you start a session or claim a pool server (region AUTO on session create does the same). Public and rate limited per calling address."
+      "description": "Where servers can run. GET /regions/areas lists the areas (such as us-east) a session's or a pool's region may name for the best available region inside them. POST /regions/nearest picks the region for a group of players before you start a session or claim a pool server (region AUTO on session create does the same). Public and rate limited per calling address; for a private game's own regions, GET /regions/areas needs your API key with gameKey."
     },
     {
       "name": "Store",

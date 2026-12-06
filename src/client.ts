@@ -82,7 +82,7 @@ export class SplatterVault {
   readonly sessions: Sessions;
   /** Warm server pools: list them, claim a running server for a match. */
   readonly serverPools: ServerPools;
-  /** Regions: rank them for a match's players. */
+  /** Regions: rank them for a match's players; list the areas a session's or a pool's region may name. */
   readonly regions: Regions;
   /** Game types: the launch arguments a session may set. */
   readonly games: Games;

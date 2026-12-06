@@ -1,7 +1,8 @@
 // The contract between this SDK and the Studio API description (openapi/studio-api.json): every operation a studio's
 // backend calls with its organization API key has exactly one client method, and every client method is one of them.
 // Since 0.2.0 the SDK also calls public operations a studio backend needs (PUBLIC_SDK_OPS: no credential, sent without
-// the key); every other public or player-token operation belongs to game clients.
+// the key, except a keyOptional one on a call the key changes the answer of); every other public or player-token
+// operation belongs to game clients.
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -32,7 +33,9 @@ const specOps = Object.entries(spec.paths).flatMap(([path, item]) =>
 const orgKeyOps = specOps.filter((op) => (op.security ?? []).some((s) => "orgApiKey" in s));
 
 /** The public operations (`security: []`) the SDK calls for a studio backend. */
-const PUBLIC_SDK_OPS = ["regions.nearest"];
+const PUBLIC_SDK_OPS = ["regions.nearest", "regions.areas"];
+/** Of those, the ones whose answer the API key changes ("for a private game, send your API key with gameKey"). */
+const KEY_OPTIONAL_OPS = ["regions.areas"];
 const publicOps = specOps.filter((op) => PUBLIC_SDK_OPS.includes(op.operationId));
 const sdkOps = [...orgKeyOps, ...publicOps];
 
@@ -55,6 +58,18 @@ describe("contract with openapi/studio-api.json", () => {
       .map(([id]) => id)
       .sort();
     expect(keyless).toEqual([...PUBLIC_SDK_OPS].sort());
+  });
+
+  it("only the public operations the API key can change the answer of may send it, and their descriptions say so", () => {
+    const keyOptional = Object.entries(OPERATIONS)
+      .filter(([, op]) => "keyOptional" in op)
+      .map(([id]) => id)
+      .sort();
+    expect(keyOptional).toEqual([...KEY_OPTIONAL_OPS].sort());
+    for (const id of keyOptional) expect(PUBLIC_SDK_OPS).toContain(id);
+    for (const op of publicOps.filter((o) => KEY_OPTIONAL_OPS.includes(o.operationId))) {
+      expect((op as unknown as { description?: string }).description).toMatch(/send your API key \(X-API-Key\)/);
+    }
   });
 
   it("each operation's method and path match the description", () => {

@@ -4,7 +4,7 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-08
 
 Sign in with SplatterVault. Players can now sign in to a game with their SplatterVault account (the game shows a code,
 the player approves it on the SplatterVault website; or a browser game redirects them there). Game clients do that

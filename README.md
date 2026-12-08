@@ -149,8 +149,8 @@ const east = players.filter((p) => p.area === "us-east");
 await sv.sessions.create({ gameTypeConfigKey: "my-game", region: "us-east", playerIps: east.map((p) => p.ip) });
 ```
 
-Unlike `regions.nearest()`, it needs your API key (the SDK sends it). Limited to 120 requests a minute per caller (your
-key's organization, or your account), from any address. One call per player caps a matchmaker at about 2 lookups a
+Unlike `regions.nearest()`, it needs your API key (the SDK sends it). Limited to 500 requests a minute per caller (your
+key's organization, or your account), from any address. One call per player caps a matchmaker at about 8 lookups a
 second, so batch up to 100 addresses in one `playerAreas` call. On a 429, wait for the window to end (`retryAfter`,
 from `X-RateLimit-Reset`) or batch; don't count on the SDK's own retries (it waits out at most 10 seconds by itself).
 Addresses are used to place, never stored.
@@ -414,7 +414,7 @@ operation's codes are listed in the [Studio API reference](https://splattervault
 Rate limits: the studio routes (player sign-in, player data, the store) answer `429 rate_limited` with `Retry-After`
 when a key or a player sends too much. The game-server session and billing routes set no rate limit of their own:
 they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` and
-`regions.areas` (public) are limited per calling address, and `regions.playerAreas` / `regions.playerArea` to 120
+`regions.areas` (public) are limited per calling address, and `regions.playerAreas` / `regions.playerArea` to 500
 requests a minute per caller (your key's organization, or your account): their 429 has no code (`code` null, `status`
 429) and `retryAfter` from the answer's `X-RateLimit-Reset`.
 

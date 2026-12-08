@@ -53,8 +53,8 @@ export class Regions {
    * `area`, `region` and `countryCode`. An address that cannot be placed comes back with `located: false`, the first
    * area you listed (`us-east` when you list none), and a null `region` and `countryCode`.
    *
-   * Needs your API key (the SDK sends it). Rate limited to 120 requests a minute per caller (your key's organization,
-   * or your account), from any address. One call per player caps a matchmaker at about 2 lookups a second, so batch up
+   * Needs your API key (the SDK sends it). Rate limited to 500 requests a minute per caller (your key's organization,
+   * or your account), from any address. One call per player caps a matchmaker at about 8 lookups a second, so batch up
    * to 100 addresses in one call. A 429 has no code (`status` 429) and `retryAfter` from `X-RateLimit-Reset`: wait for
    * the window to end, or batch; don't count on the SDK's own retries (it waits out at most 10 seconds by itself).
    *
@@ -85,7 +85,7 @@ export class Regions {
 
   /**
    * `playerAreas()` for one address: that player's row (`ip`, `located`, `area`, `region`, `countryCode`). The same
-   * limit of 120 requests a minute per caller applies: one call per player caps a matchmaker at about 2 lookups a
+   * limit of 500 requests a minute per caller applies: one call per player caps a matchmaker at about 8 lookups a
    * second, so batch up to 100 addresses with `playerAreas()`.
    *
    * ```ts

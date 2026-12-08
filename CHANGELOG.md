@@ -4,6 +4,12 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [Unreleased]
+
+### Changed
+
+- Docs: the player-areas lookup (`POST /regions/player-areas`) now allows 500 requests a minute per caller (it was 120).
+
 ## [0.4.0] - 2026-12-08
 
 Player areas. Follows the Studio API description with `POST /regions/player-areas`.

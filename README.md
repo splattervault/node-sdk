@@ -134,6 +134,27 @@ your game may use (such as the Vultr cities switched on for it); games are priva
 the SDK sends your API key, and without one it sends none (a public route, 120 requests a minute per address).
 `{ for: "pools" }` lists the areas a pool's region may name. New areas may be added: treat an id as any string.
 
+#### Queue players by area
+
+`sv.regions.playerAreas(playerIps, { areas })` places players in areas by GeoIP, so you can queue them by area before
+you start a match. Send 1 to 100 public addresses and, optionally, 1 to 7 area ids to choose among; each placed player
+gets the nearest of them. Their order only breaks exact ties and sets the default for players who can't be placed.
+The answer has one row per address, in the order you sent them: `ip`, `located`, `area`, `region` and `countryCode`.
+An address that cannot be placed gets `located: false`, the first area you listed (`us-east` when you list none), and
+a null `region` and `countryCode`. `sv.regions.playerArea(ip, { areas })` does it for one address.
+
+```ts
+const { players } = await sv.regions.playerAreas(tickets.map((t) => t.ip), { areas: ["us-east", "europe"] });
+const east = players.filter((p) => p.area === "us-east");
+await sv.sessions.create({ gameTypeConfigKey: "my-game", region: "us-east", playerIps: east.map((p) => p.ip) });
+```
+
+Unlike `regions.nearest()`, it needs your API key (the SDK sends it). Limited to 120 requests a minute per caller (your
+key's organization, or your account), from any address. One call per player caps a matchmaker at about 2 lookups a
+second, so batch up to 100 addresses in one `playerAreas` call. On a 429, wait for the window to end (`retryAfter`,
+from `X-RateLimit-Reset`) or batch; don't count on the SDK's own retries (it waits out at most 10 seconds by itself).
+Addresses are used to place, never stored.
+
 #### Claim a server from a pool yourself
 
 Pools without auto-claim (or a pool you pick yourself) are claimed directly. A claim takes the same per-match
@@ -393,8 +414,9 @@ operation's codes are listed in the [Studio API reference](https://splattervault
 Rate limits: the studio routes (player sign-in, player data, the store) answer `429 rate_limited` with `Retry-After`
 when a key or a player sends too much. The game-server session and billing routes set no rate limit of their own:
 they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` and
-`regions.areas` (public) are limited per calling address: their 429 has no code (`code` null, `status` 429) and
-`retryAfter` from the answer's `X-RateLimit-Reset`.
+`regions.areas` (public) are limited per calling address, and `regions.playerAreas` / `regions.playerArea` to 120
+requests a minute per caller (your key's organization, or your account): their 429 has no code (`code` null, `status`
+429) and `retryAfter` from the answer's `X-RateLimit-Reset`.
 
 ## Retries, timeouts and cancellation
 
@@ -470,7 +492,7 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 | `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `rename`, `reschedule`, `cancelSchedule` |
 | `sv.sessions.subscription` | `create`, `list`, `stop`, `rename`, `reschedule`, `cancelSchedule` (subscription-billed) |
 | `sv.serverPools` | `claim`, `list` |
-| `sv.regions` | `nearest`, `areas` |
+| `sv.regions` | `nearest`, `areas`, `playerAreas`, `playerArea` |
 | `sv.games` | `getConfigurableArgs` |
 | `sv.billing` | `getCredits`, `getCreditStats`, `getOrgCredits`, `getOrgSubscriptions`, `getOrgCreditsById`, `getOrgSubscriptionById`, `getSubscriptions`, `getUsage` |
 | `sv.players` | `signIn`, `import`, `erase` |

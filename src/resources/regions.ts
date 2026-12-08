@@ -1,8 +1,13 @@
 import { type HttpClient, type RequestOptions } from "../core/http.js";
-import type { NearestRegionsAnswer, RegionAreasAnswer, RegionAreasQuery } from "../types.js";
+import type { NearestRegionsAnswer, PlayerArea, PlayerAreasAnswer, RegionAreasAnswer, RegionAreasQuery } from "../types.js";
 
 /** The most player addresses `regions.nearest()` (and a session create's `playerIps`) takes. */
 export const MAX_PLAYER_IPS = 32;
+
+/** The most player addresses `regions.playerAreas()` takes. */
+export const MAX_PLAYER_AREA_IPS = 100;
+/** The most areas `regions.playerAreas()` takes in `options.areas`. */
+const MAX_PLAYER_AREA_LIST = 7;
 
 /** The regions SplatterVault runs game servers in, and the areas (such as `us-east`) that group them. */
 export class Regions {
@@ -37,6 +42,60 @@ export class Regions {
       if (playerIps.length > MAX_PLAYER_IPS) throw new RangeError(`playerIps holds at most ${MAX_PLAYER_IPS} addresses (got ${playerIps.length})`);
     }
     return this.http.call("regions.nearest", { body: playerIps === undefined ? {} : { playerIps: [...playerIps] }, options });
+  }
+
+  /**
+   * Places players in the areas (`us-east`, `europe`, ...) by GeoIP, to queue them by area before you start a match.
+   * Send the players' public addresses as your backend sees them (IPv4 or IPv6, 1 to 100; used to place, never
+   * stored). `options.areas`: the areas (1 to 7 ids, see `areas()`) to choose among; leave it out to choose among all
+   * of them. Each placed player gets the nearest of them. Their order only breaks exact ties and sets the default for
+   * players who can't be placed. The answer has one row per address, in the order you sent them: `ip`, `located`,
+   * `area`, `region` and `countryCode`. An address that cannot be placed comes back with `located: false`, the first
+   * area you listed (`us-east` when you list none), and a null `region` and `countryCode`.
+   *
+   * Needs your API key (the SDK sends it). Rate limited to 120 requests a minute per caller (your key's organization,
+   * or your account), from any address. One call per player caps a matchmaker at about 2 lookups a second, so batch up
+   * to 100 addresses in one call. A 429 has no code (`status` 429) and `retryAfter` from `X-RateLimit-Reset`: wait for
+   * the window to end, or batch; don't count on the SDK's own retries (it waits out at most 10 seconds by itself).
+   *
+   * ```ts
+   * const { players } = await sv.regions.playerAreas(tickets.map((t) => t.ip), { areas: ["us-east", "europe"] });
+   * const queue = players.filter((p) => p.area === "us-east"); // start these with region: "us-east"
+   * ```
+   * @see POST /regions/player-areas (`regions.playerAreas`)
+   */
+  playerAreas(playerIps: readonly string[], options?: { areas?: readonly string[] }, requestOptions?: RequestOptions): Promise<PlayerAreasAnswer> {
+    if (!Array.isArray(playerIps) || !playerIps.every((ip) => typeof ip === "string")) {
+      throw new TypeError("playerIps must be an array of IP address strings");
+    }
+    if (playerIps.length < 1 || playerIps.length > MAX_PLAYER_AREA_IPS) {
+      throw new RangeError(`playerIps holds 1 to ${MAX_PLAYER_AREA_IPS} addresses (got ${playerIps.length})`);
+    }
+    if (options !== undefined && (options === null || typeof options !== "object")) throw new TypeError("options must be an object");
+    const areas = options?.areas;
+    if (areas !== undefined) {
+      if (!Array.isArray(areas) || !areas.every((a) => typeof a === "string")) throw new TypeError("areas must be an array of area id strings");
+      if (areas.length < 1 || areas.length > MAX_PLAYER_AREA_LIST) throw new RangeError(`areas holds 1 to ${MAX_PLAYER_AREA_LIST} area ids (got ${areas.length})`);
+    }
+    return this.http.call("regions.playerAreas", {
+      body: { playerIps: [...playerIps], ...(areas === undefined ? {} : { areas: [...areas] }) },
+      options: requestOptions
+    });
+  }
+
+  /**
+   * `playerAreas()` for one address: that player's row (`ip`, `located`, `area`, `region`, `countryCode`). The same
+   * limit of 120 requests a minute per caller applies: one call per player caps a matchmaker at about 2 lookups a
+   * second, so batch up to 100 addresses with `playerAreas()`.
+   *
+   * ```ts
+   * const { area } = await sv.regions.playerArea("203.0.113.10", { areas: ["us-east", "europe"] });
+   * ```
+   * @see POST /regions/player-areas (`regions.playerAreas`)
+   */
+  playerArea(playerIp: string, options?: { areas?: readonly string[] }, requestOptions?: RequestOptions): Promise<PlayerArea> {
+    if (typeof playerIp !== "string") throw new TypeError("playerIp must be an IP address string");
+    return this.playerAreas([playerIp], options, requestOptions).then((answer) => answer.players[0] as PlayerArea);
   }
 
   /**

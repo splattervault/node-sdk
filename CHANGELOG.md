@@ -4,6 +4,32 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [0.4.0] - 2026-12-08
+
+Player areas. Follows the Studio API description with `POST /regions/player-areas`.
+
+### Added
+
+- `regions.playerAreas(playerIps, { areas? })` (`POST /regions/player-areas`): places 1 to 100 addresses in areas by
+  GeoIP, one row per address in request order (`ip`, `located`, `area`, `region`, `countryCode`); an unplaced address
+  gets `located: false`, the first listed area and a null `region` and `countryCode`. Needs your API key; a safe read
+  (retried). Limited to 120 requests a minute per caller (your key's organization, or your account), so batch up to
+  100 addresses a call. `regions.playerArea(ip, { areas? })` does it for one address.
+- Types `PlayerAreasRequest`, `PlayerAreasAnswer`, `PlayerArea`; `MAX_PLAYER_AREA_IPS` (100).
+
+### Changed
+
+The regenerated types follow the rest of the current Studio API description too (descriptions and optional fields
+only; no method changes):
+
+- `OrgCreditStats` (`billing.getOrgCredits`, `billing.getOrgCreditsById`) gains the auto-buy settings:
+  `autoBuyAmountUsd`, `autoBuyMinAmountUsd`, `autoBuyMaxAmountUsd`, `autoBuyPricing` (`rule`, `rateCents`,
+  `rateCredits`, `dollarsPerCredit`), `autoBuyMonthlyCapUsd` and `autoBuySpentThisMonthUsd`; `autoBuyPack` is now described (what each
+  auto-buy charges, at the organization's amount, and the credits it grants).
+- `serverPools.claim`'s 409 lists two more messages: an idle server on a stale build snapshot, or booted with an older
+  log parser config, was drained (no fresh server is idle: start a session).
+- The Regions tag and the API description name `POST /regions/player-areas` and its per-caller limit.
+
 ## [0.3.0] - 2026-12-06
 
 Region areas. Follows the Studio API description with `GET /regions/areas`, `ServerSession.requestedArea` and the

@@ -23,7 +23,7 @@ const spec = JSON.parse(readFileSync(new URL("../openapi/studio-api.json", impor
 };
 
 /** The tags of the routes a studio backend or game server calls (the player-token routes belong to game clients). */
-const SERVER_TAGS = ["Game-server sessions", "Billing", "Player sign-in (studio backend)", "Player data (studio backend)", "Store (studio backend)"];
+const SERVER_TAGS = ["Regions", "Game-server sessions", "Billing", "Player sign-in (studio backend)", "Player data (studio backend)", "Store (studio backend)"];
 
 const specOps = Object.entries(spec.paths).flatMap(([path, item]) =>
   Object.entries(item)
@@ -122,6 +122,7 @@ describe("contract with openapi/studio-api.json", () => {
     expect(safeWrites).toEqual([
       "playerAuth.studio.importPlayers",
       "regions.nearest",
+      "regions.playerAreas",
       "store.studio.importCatalog",
       "store.studio.importHoldings",
       "studioData.clearPlayerData",

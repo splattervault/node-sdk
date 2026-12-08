@@ -20,6 +20,7 @@ export const SURFACE: Record<string, OperationId> = {
   "serverPools.list": "serverPools.list",
   "regions.nearest": "regions.nearest",
   "regions.areas": "regions.areas",
+  "regions.playerAreas": "regions.playerAreas",
   "games.getConfigurableArgs": "games.getConfigurableArgs",
 
   "billing.getCredits": "billing.getCredits",
@@ -62,6 +63,7 @@ export const SURFACE: Record<string, OperationId> = {
 /** Client methods that are not one operation: pagination helpers (they call one of the methods above). */
 export const HELPERS: Record<string, OperationId> = {
   "sessions.waitUntilReady": "sessions.get",
+  "regions.playerArea": "regions.playerAreas",
   "playerData.erasedPlayerPages": "studioData.listErasedPlayers",
   "store.historyPages": "store.studio.getPlayerHistory"
 };

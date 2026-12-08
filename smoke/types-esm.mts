@@ -41,6 +41,12 @@ export async function areaMatch(): Promise<string | null | undefined> {
   const session = await sv.sessions.create({ gameTypeConfigKey: "g", region: area?.id ?? "us-east", playerIps: ["198.51.100.23"] });
   return session.requestedArea;
 }
+export async function queueByArea(): Promise<string | null> {
+  const { players } = await sv.regions.playerAreas(["198.51.100.23"], { areas: ["us-east"] });
+  const one = await sv.regions.playerArea("198.51.100.23");
+  const region: string | null | undefined = players[0]?.region ?? one.region;
+  return region ?? null;
+}
 export function tlsServer(): () => void {
   const server = createServer(loadTls());
   return watchTls(server, { intervalMs: 30_000, onReload: (info: TlsReloadInfo) => void info.notAfter });

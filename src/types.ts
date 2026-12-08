@@ -32,6 +32,10 @@ export type NearestRegionsRequest = Schemas["NearestRegionsRequest"];
 export type NearestRegionsAnswer = Schemas["NearestRegionsAnswer"];
 /** One region of `regions.nearest()`: its code (`slug`), name and `area` (an area id, or null). */
 export type NearestRegion = NearestRegionsAnswer["regions"][number];
+export type PlayerAreasRequest = Schemas["PlayerAreasRequest"];
+export type PlayerAreasAnswer = Schemas["PlayerAreasAnswer"];
+/** One player of `regions.playerAreas()`: `ip`, `located`, `area`, `region` and `countryCode` (the last two null when unplaced). */
+export type PlayerArea = PlayerAreasAnswer["players"][number];
 export type RegionArea = Schemas["RegionArea"];
 export type RegionAreasAnswer = Schemas["RegionAreasAnswer"];
 /** Options of `regions.areas()`. */

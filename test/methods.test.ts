@@ -158,6 +158,15 @@ const CASES: Case[] = [
     reply: ok({ regions: [{ slug: "NYC3", name: "New York 3" }, { slug: "TOR1", name: "Toronto 1" }], basis: "players", playersLocated: 2 })
   },
   {
+    // Keyed (not public): the SDK sends the API key.
+    method: "regions.playerAreas",
+    call: (sv) => sv.regions.playerAreas(["203.0.113.10"], { areas: ["us-east"] }),
+    http: "POST",
+    url: "/regions/player-areas",
+    body: { playerIps: ["203.0.113.10"], areas: ["us-east"] },
+    reply: ok({ players: [{ ip: "203.0.113.10", located: true, area: "us-east", region: "NYC3", countryCode: "US" }] })
+  },
+  {
     // Public, but a gameKey takes the API key along (a private game's own regions): no `public` here.
     method: "regions.areas",
     call: (sv) => sv.regions.areas({ gameKey: "my-game" }),

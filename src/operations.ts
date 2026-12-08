@@ -54,6 +54,8 @@ export const OPERATIONS = {
   // Public (no credential), "Ranks the regions": a lookup only.
   "regions.nearest": { method: "POST", path: "/regions/nearest", retry: "safe", read: true, public: true },
   // Public, "List the region areas"; "for a private game, send your API key (X-API-Key) with gameKey".
+  // Keyed (a website session, personal key or org key may call it), "Places players": a lookup only.
+  "regions.playerAreas": { method: "POST", path: "/regions/player-areas", retry: "safe", read: true },
   "regions.areas": { method: "GET", path: "/regions/areas", retry: "safe", public: true, keyOptional: true },
 
   // ── Billing ────────────────────────────────────────────────────────────────────────────────────────────────────

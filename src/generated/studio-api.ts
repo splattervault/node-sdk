@@ -800,6 +800,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/regions/player-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Place each player in a queue area: { playerIps, areas? } (IPv4/IPv6, at most 100)
+         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas, default every area), get one entry per address in request order: the nearest listed area, its nearest region, and the country. Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 120 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 2 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts.
+         */
+        post: operations["regions.playerAreas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/regions/areas": {
         parameters: {
             query?: never;
@@ -3152,6 +3172,40 @@ export interface components {
             /** @description The region codes the area may use, in its own order (the order used when no player can be placed). A session or a pool server of this area always runs in one of them. */
             regions: string[];
         };
+        PlayerAreasRequest: {
+            /** @description The players' public addresses (IPv4 or IPv6), 1 to 100; never stored or logged. Duplicates are answered one entry each. An address that is not IPv4 or IPv6 is 400. */
+            playerIps: string[];
+            /** @description The areas to choose from (area ids from GET /regions/areas, any spelling such as us-east or US East), no duplicates. Left out: every area. A player is placed in the nearest of these; one GeoIP cannot place gets the first listed. */
+            areas?: string[];
+        };
+        PlayerArea: {
+            /**
+             * @description The address as sent, trimmed of surrounding spaces.
+             * @example 198.51.100.23
+             */
+            ip: string;
+            /** @description False when GeoIP could not place the address: area is then the first listed area and region is null. */
+            located: boolean;
+            /**
+             * @description The queue area for this player: an area id, to send as region on session create.
+             * @example us-east
+             */
+            area: string;
+            /**
+             * @description The area's nearest member region to the player, or null when the address was not placed.
+             * @example NYC3
+             */
+            region: string | null;
+            /**
+             * @description The address's country (ISO 3166-1 alpha-2) when placed, else null. Never city or coordinates.
+             * @example US
+             */
+            countryCode: string | null;
+        };
+        PlayerAreasAnswer: {
+            /** @description One entry per address sent, in request order. */
+            players: components["schemas"]["PlayerArea"][];
+        };
         RegionAreasAnswer: {
             /** @description The areas, in display order. An area with no region to use is left out. */
             areas: components["schemas"]["RegionArea"][];
@@ -3278,10 +3332,34 @@ export interface components {
             totalUsed?: number;
             autoBuyEnabled?: boolean;
             autoBuyThreshold?: number | null;
+            /** @description What each auto-buy charges (price, USD: the organization's amount) and the credits it grants. */
             autoBuyPack?: {
                 credits: number;
                 price: number;
             };
+            /** @description Dollars each auto-buy charges (default 10). */
+            autoBuyAmountUsd?: number;
+            /** @description The least autoBuyAmountUsd may be set to. */
+            autoBuyMinAmountUsd?: number;
+            /** @description The most autoBuyAmountUsd may be set to. */
+            autoBuyMaxAmountUsd?: number;
+            /** @description How auto-buy turns the organization's dollars into credits at its own price. */
+            autoBuyPricing?: {
+                /**
+                 * @description subscriber_pack (the subscription's pack rate) or custom (the pay-as-you-go custom purchase rate)
+                 * @enum {string}
+                 */
+                rule: "subscriber_pack" | "custom";
+                /** @description The rate: rateCents cents per rateCredits credits (whole numbers). */
+                rateCents: number;
+                rateCredits: number;
+                /** @description The same rate in dollars per credit. */
+                dollarsPerCredit: number;
+            };
+            /** @description The most auto-buy may charge in a calendar month (UTC), net of refunds; null for no limit. */
+            autoBuyMonthlyCapUsd?: number | null;
+            /** @description This calendar month's (UTC) auto-buy charges, net of refunds. */
+            autoBuySpentThisMonthUsd?: number;
             hasSubscription?: boolean;
         } & {
             [key: string]: unknown;
@@ -8483,6 +8561,71 @@ export interface operations {
             };
         };
     };
+    "regions.playerAreas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerAreasRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerAreasAnswer"];
+                };
+            };
+            /** @description playerIps is not an array of 1 to 100 IPv4 or IPv6 addresses, or areas is not 1 to 7 distinct area ids. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not signed in, or the credential is not valid */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not allowed. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
     "regions.areas": {
         parameters: {
             query?: {
@@ -8690,7 +8833,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description No server was claimed. The message is one of: "No warm server available in this pool" (none is idle now); "No warm server available in this pool — retry" or "No warm server connected in this pool — retry" (the idle server could not take the session; it went back to the pool); "Pool claim is busy — retry" (another claim of this pool was running); "Pool instance was drained during claim — retry" (the server was taken out of the pool meanwhile). */
+            /** @description No server was claimed. The message is one of: "No warm server available in this pool" (none is idle now); "No warm server available in this pool — retry" or "No warm server connected in this pool — retry" (the idle server could not take the session; it went back to the pool); "Pool claim is busy — retry" (another claim of this pool was running); "Pool instance was drained during claim — retry" (the server was taken out of the pool meanwhile); "Pool N instance N is on a stale build snapshot — drained" or "Pool N instance N booted with an older log parser config — drained" (N: the pool and server ids; the idle servers were on an older build or older event patterns and are being replaced: no fresh server is idle now, so start a session). */
             409: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];

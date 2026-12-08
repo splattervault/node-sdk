@@ -9,7 +9,7 @@
 // Idempotency-Key, timeouts, faults, error shape.
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createPlayerTokenVerifier, PlayerTokenError, SplatterVault, SplatterVaultError, verifyPlayerToken } from "../src/index.js";
+import { createPlayerTokenVerifier, type PlayerSignInMethod, PlayerTokenError, SplatterVault, SplatterVaultError, verifyPlayerToken } from "../src/index.js";
 
 const MOCK = process.env.SV_MOCK_URL?.replace(/\/+$/, "").replace(/\/rest$/, "");
 const REST = `${MOCK}/rest`;
@@ -70,6 +70,23 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       const keyFetches = await requests("/player-auth/keys");
       expect(keyFetches).toHaveLength(1);
       expect(keyFetches[0]!.headers.xApiKey).toBe(false);
+    });
+
+    it("verifies a Sign in with SplatterVault token (and its refresh) as amr splattervault", async () => {
+      const verifier = createPlayerTokenVerifier({ baseUrl: REST, gameId: GAME_ID });
+      await control("POST", "config", { activationInterval: 0 });
+      const start = await post<{ deviceCode: string; userCode: string }>("/player-auth/splattervault/activation", { gameId: GAME_ID });
+      await control("POST", "activation/approve", { userCode: start.userCode });
+      const signIn = await post<{ token: string; refreshToken: string; player: { id: string } }>("/player-auth/splattervault/activation/poll", {
+        gameId: GAME_ID,
+        deviceCode: start.deviceCode
+      });
+      const claims = await verifier.verify(signIn.token);
+      expect(claims).toMatchObject({ sub: signIn.player.id, amr: ["splattervault"] });
+      const method: PlayerSignInMethod = "splattervault"; // a known method of the SDK's type
+      expect(claims.amr[0]).toBe(method);
+      const refreshed = await post<{ token: string }>("/player-auth/refresh", { refreshToken: signIn.refreshToken });
+      await expect(verifier.verify(refreshed.token)).resolves.toMatchObject({ sub: signIn.player.id, amr: ["splattervault"] });
     });
 
     it("refuses the token for another game and a tampered token", async () => {

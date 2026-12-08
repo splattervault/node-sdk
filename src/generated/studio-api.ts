@@ -398,8 +398,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * A new player token from a refresh token (email sign-ins)
-         * @description Body: { refreshToken }. Answers a new player token and a NEW refresh token; the old one is spent. A retry after a lost answer: for 30 seconds after the old token was first traded, it still works while the token it was traded for has never been used. Each such retry answers another new refresh token and ends the one answered before it (only the newest works). Any other reuse of a spent token, or use of a token ended that way, ends the whole sign-in (401 refresh_invalid). Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
+         * A new player token from a refresh token (email and SplatterVault sign-ins)
+         * @description Body: { refreshToken } (from an email sign-in or a Sign in with SplatterVault). The new player token's amr is the sign-in's own (email or splattervault). Answers a new player token and a NEW refresh token; the old one is spent. A retry after a lost answer: for 30 seconds after the old token was first traded, it still works while the token it was traded for has never been used. Each such retry answers another new refresh token and ends the one answered before it (only the newest works). Any other reuse of a spent token, or use of a token ended that way, ends the whole sign-in (401 refresh_invalid). Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
          */
         post: operations["playerAuth.refresh"];
         delete?: never;
@@ -418,7 +418,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * End an email sign-in (its refresh token)
+         * End an email or SplatterVault sign-in (its refresh token)
          * @description Body: { refreshToken }. Always 204; the refresh token's whole sign-in ends. Player tokens already issued live out their hour.
          */
         post: operations["playerAuth.signOut"];
@@ -608,6 +608,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/player-auth/splattervault/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a Sign in with SplatterVault on this device: a code the player enters on splattervault.com
+         * @description Body: { gameId | gameKey }. The device flow (RFC 8628) for games with no browser: show userCode (XXXX-XXXX) and verificationUri (or verificationUriComplete, which carries the code, e.g. as a QR code), and ask the player to approve it there with their SplatterVault account; then poll POST /player-auth/splattervault/activation/poll every `interval` seconds with deviceCode until it answers the sign-in, for at most expiresIn seconds. Keep deviceCode in memory only: never show, log or store it. The game gets a player of the studio and a refresh token, never the player's SplatterVault account, id or email. Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
+         */
+        post: operations["playerAuth.startSplatterVaultActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/player-auth/splattervault/activation/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Poll a Sign in with SplatterVault on this device (answers the sign-in once approved)
+         * @description Body: { gameId | gameKey, deviceCode }. Poll every `interval` seconds (5 at first). Until the player decides: 400 authorization_pending. Polled sooner than the interval: 400 slow_down with { interval } (5 s longer than before: wait that long from now on). The player declined: 400 access_denied. Expired, unknown, already used, or another game's code: 400 expired_token (start again). Approved: the sign-in, once, with a refresh token. Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
+         */
+        post: operations["playerAuth.pollSplatterVaultActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/player-auth/splattervault/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with SplatterVault: trade the browser redirect's code (PKCE)
+         * @description Body: { gameId | gameKey, code, codeVerifier, redirectUri }. For browser games and desktop apps with a loopback redirect: send the player to https://splattervault.com/authorize with gameId, redirectUri (one the game registered in the game console; a loopback http://127.0.0.1 or http://[::1] address may use any port), state, codeChallenge (base64url of the SHA-256 of a random 43-128 character codeVerifier) and codeChallengeMethod=S256. SplatterVault returns to redirectUri with code, state and iss=https://splattervault.com (or error=access_denied, state and iss): check that state is yours and iss is https://splattervault.com, then send the code here within 60 seconds with the codeVerifier and the SAME redirectUri. A code works once; using it twice ends the sign-in it made. Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
+         */
+        post: operations["playerAuth.signInSplatterVaultCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/player-auth/studio": {
         parameters: {
             query?: never;
@@ -688,7 +748,7 @@ export interface paths {
         post: operations["playerAuth.link"];
         /**
          * Unlink a way to sign in from the signed-in player
-         * @description provider: xsolla, meta, steam, playfab, supabase, email or device (never studio: only the studio's backend vouches for that id). Removing the email needs the same proof as changing it: body { currentPassword } when the account has a password, else { oldCode } (POST /player-auth/link/email/code with { unlink: true } emails it to the address); clients that cannot send a DELETE body use POST /player-auth/link/email/remove instead. Its password goes with it, every refresh session ends and the address is told. Unlinking the guest device forgets its secret. Refused (409 last_identity) when it is the player's only way to sign in. Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
+         * @description provider: xsolla, meta, steam, playfab, supabase, email, device or splattervault (never studio: only the studio's backend vouches for that id). Removing the email needs the same proof as changing it: body { currentPassword } when the account has a password, else { oldCode } (POST /player-auth/link/email/code with { unlink: true } emails it to the address); clients that cannot send a DELETE body use POST /player-auth/link/email/remove instead. Its password goes with it, every refresh session ends and the address is told. Unlinking the guest device forgets its secret. Unlinking splattervault ends every SplatterVault sign-in of the player (the next one makes a new player). Refused (409 last_identity) when it is the player's only way to sign in. Refusals answer `{ "error": "<code>", "message": "<sentence>" }`: key on error, show message. Every answer is Cache-Control: no-store; a 429 carries Retry-After.
          */
         delete: operations["playerAuth.unlink"];
         options?: never;
@@ -811,7 +871,7 @@ export interface paths {
         put?: never;
         /**
          * Place each player in a queue area: { playerIps, areas? } (IPv4/IPv6, at most 100)
-         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas, default every area), get one entry per address in request order: the nearest listed area, its nearest region, and the country. Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 120 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 2 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts.
+         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas, default every area), get one entry per address in request order: the nearest listed area, its nearest region, and the country. Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts.
          */
         post: operations["regions.playerAreas"];
         delete?: never;
@@ -1526,6 +1586,8 @@ export interface components {
             error: string;
             /** @description A plain sentence for people. It never carries a token, a proof or a platform's answer; do not parse it. */
             message: string;
+            /** @description slow_down only (Sign in with SplatterVault's device flow): the new poll interval in seconds; wait at least that long between polls from now on. */
+            interval?: number;
             /** @description Some refusals say more; the shape depends on the code. A refused op of a data write: { op } (its index; bad_request, key_invalid, value_invalid), { op, store, key } (an inc on a value that is not a whole number), out_of_range { op, store, key, min?, max? }, value_too_large { op, maxBytes }. Too many ops (bad_request): { maxOps }. version_conflict: [{ store, key, version }] (the current versions; null for a key that does not exist). limit_exceeded: { limit, max }. A multi-player write: { write } (bad_request: that write's player id) or { player } (player_not_found). Resolving players: { ref } (bad_request: that ref). A data import with too many rows (bad_request): { maxRows }. banned: { type, scopes }. */
             details?: unknown;
         };
@@ -1588,7 +1650,7 @@ export interface components {
          * @description A way a player signs in.
          * @enum {string}
          */
-        IdentityProvider: "xsolla" | "meta" | "steam" | "studio" | "playfab" | "supabase" | "email" | "device";
+        IdentityProvider: "xsolla" | "meta" | "steam" | "studio" | "playfab" | "supabase" | "email" | "device" | "splattervault";
         PlayerIdentity: {
             provider: components["schemas"]["IdentityProvider"];
             /** Format: date-time */
@@ -1915,6 +1977,93 @@ export interface components {
         };
         PlayerRefreshRequest: {
             refreshToken: string;
+        };
+        /**
+         * @description Exactly one of gameId or gameKey.
+         * @example {
+         *       "gameId": 42
+         *     }
+         */
+        SplatterVaultActivationRequest: {
+            /**
+             * Format: int32
+             * @description The game's id (one of gameId or gameKey). A JSON number; a string of its digits, such as "42", is accepted too.
+             */
+            gameId?: number;
+            /** @description The game's key, as shown in the game console (one of gameId or gameKey). */
+            gameKey?: string;
+        };
+        /** @description A device sign-in started: show userCode and verificationUri, then poll with deviceCode. */
+        SplatterVaultActivation: {
+            /** @description The polling secret (svdc1_ and 43 more characters): send it to POST /player-auth/splattervault/activation/poll. Keep it in memory only; never show, log or store it. */
+            deviceCode: string;
+            /**
+             * @description What the player enters on the website: 8 letters shown XXXX-XXXX (from BCDFGHJKLMNPQRSTVWXZ).
+             * @example BCDF-GHJK
+             */
+            userCode: string;
+            /**
+             * Format: uri
+             * @description Where the player enters the code: https://splattervault.com/activate.
+             */
+            verificationUri: string;
+            /**
+             * Format: uri
+             * @description The same page with the code filled in (?code=XXXX-XXXX), e.g. for a QR code.
+             */
+            verificationUriComplete: string;
+            /**
+             * @description Seconds the code works (600).
+             * @example 600
+             */
+            expiresIn: number;
+            /**
+             * @description Seconds to wait between polls (5); a slow_down answer gives a longer one.
+             * @example 5
+             */
+            interval: number;
+        };
+        /**
+         * @description Exactly one of gameId or gameKey.
+         * @example {
+         *       "gameId": 42,
+         *       "deviceCode": "svdc1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE"
+         *     }
+         */
+        SplatterVaultPollRequest: {
+            /**
+             * Format: int32
+             * @description The game's id (one of gameId or gameKey). A JSON number; a string of its digits, such as "42", is accepted too.
+             */
+            gameId?: number;
+            /** @description The game's key, as shown in the game console (one of gameId or gameKey). */
+            gameKey?: string;
+            /** @description The deviceCode POST /player-auth/splattervault/activation answered. */
+            deviceCode: string;
+        };
+        /**
+         * @description Exactly one of gameId or gameKey.
+         * @example {
+         *       "gameId": 42,
+         *       "code": "svac1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE",
+         *       "codeVerifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+         *       "redirectUri": "https://game.example.com/signed-in"
+         *     }
+         */
+        SplatterVaultTokenRequest: {
+            /**
+             * Format: int32
+             * @description The game's id (one of gameId or gameKey). A JSON number; a string of its digits, such as "42", is accepted too.
+             */
+            gameId?: number;
+            /** @description The game's key, as shown in the game console (one of gameId or gameKey). */
+            gameKey?: string;
+            /** @description The code the redirect brought back (svac1_ and 43 more characters). Works once, for 60 seconds. */
+            code: string;
+            /** @description The PKCE verifier whose S256 was the codeChallenge: 43-128 characters of A-Z a-z 0-9 - . _ ~. */
+            codeVerifier: string;
+            /** @description Exactly the redirectUri the sign-in was started with (byte for byte). */
+            redirectUri: string;
         };
         LinkEmailCodeRequest: {
             /**
@@ -5270,7 +5419,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudioError"];
                 };
             };
-            /** @description refresh_invalid: unknown, expired, revoked or reused outside the 30-second retry (the whole sign-in then ends), the player erased, or the game changed owner. Also: unauthorized. */
+            /** @description refresh_invalid: unknown, expired, revoked or reused outside the 30-second retry (the whole sign-in then ends), the player erased, or the game changed owner. A SplatterVault sign-in also ends (the whole sign-in) when the player disconnected the game on the website, their account was banned or erased, or the splattervault identity was unlinked. Also: unauthorized. */
             401: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
@@ -5286,7 +5435,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudioError"];
                 };
             };
-            /** @description banned, forbidden. */
+            /** @description sign_in_paused: a SplatterVault sign-in while the game has Sign in with SplatterVault switched off. NOT final: the sign-in is kept, nothing was rotated; keep the refresh token and try again later (the same token renews once the game switches it back on). Never answered for an email sign-in. Also: banned, forbidden. */
             403: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
@@ -5295,8 +5444,8 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "banned",
-                     *       "message": "This address or account is banned from SplatterVault."
+                     *       "error": "sign_in_paused",
+                     *       "message": "Sign in with SplatterVault is paused for this game. Try again later."
                      *     }
                      */
                     "application/json": components["schemas"]["StudioError"];
@@ -6849,6 +6998,423 @@ export interface operations {
             };
         };
     };
+    "playerAuth.startSplatterVaultActivation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplatterVaultActivationRequest"];
+            };
+        };
+        responses: {
+            /** @description { deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn: 600, interval: 5 } */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplatterVaultActivation"];
+                };
+            };
+            /** @description bad_request: the body is not a JSON object, or not exactly one of gameId / gameKey. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "bad_request",
+                     *       "message": "The request is not valid."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description unauthorized. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "unauthorized",
+                     *       "message": "Invalid, expired, or revoked organization API key"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description banned, forbidden. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "banned",
+                     *       "message": "This address or account is banned from SplatterVault."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description game_not_found: no active game with that gameId / gameKey. provider_not_enabled: Sign in with SplatterVault is not turned on for the game. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "game_not_found",
+                     *       "message": "No such game."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description rate_limited: 30 a minute per address; at most 20 pending device sign-ins per address (an IPv6 /64) and 200 per network (IPv4 /24, IPv6 /48): let one expire, or finish one, before starting another. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "rate_limited",
+                     *       "message": "Too many requests. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description internal_error. */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "internal_error",
+                     *       "message": "Something went wrong on our side. Please try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description player_sign_in_disabled: player sign-in is off on this server. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "player_sign_in_disabled",
+                     *       "message": "Player sign-in is not available right now."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+        };
+    };
+    "playerAuth.pollSplatterVaultActivation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplatterVaultPollRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in: { token, expiresAt, player: { id, displayName, createdAt, newPlayer }, identities: [{ provider, linkedAt }], refreshToken, refreshExpiresAt }. The token's amr is splattervault; POST /player-auth/refresh renews it. */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSignInWithRefresh"];
+                };
+            };
+            /** @description authorization_pending: not decided yet, poll again after the interval. slow_down: polled too soon; the answer carries the new interval (seconds). access_denied: the player declined (or can no longer sign in). expired_token: expired, unknown, used, or another game's: start a new sign-in. bad_request: the body is not a JSON object, not exactly one of gameId / gameKey, or no deviceCode. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "bad_request",
+                     *       "message": "The request is not valid."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description unauthorized. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "unauthorized",
+                     *       "message": "Invalid, expired, or revoked organization API key"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description banned, forbidden. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "banned",
+                     *       "message": "This address or account is banned from SplatterVault."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description game_not_found: no active game with that gameId / gameKey. provider_not_enabled: Sign in with SplatterVault is not turned on for the game. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "game_not_found",
+                     *       "message": "No such game."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description rate_limited: 300 polls a minute per address, 600 sign-ins a minute per game. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "rate_limited",
+                     *       "message": "Too many requests. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description internal_error. */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "internal_error",
+                     *       "message": "Something went wrong on our side. Please try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description player_sign_in_disabled: player sign-in is off on this server. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "player_sign_in_disabled",
+                     *       "message": "Player sign-in is not available right now."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+        };
+    };
+    "playerAuth.signInSplatterVaultCode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplatterVaultTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in: { token, expiresAt, player: { id, displayName, createdAt, newPlayer }, identities: [{ provider, linkedAt }], refreshToken, refreshExpiresAt }. The token's amr is splattervault; POST /player-auth/refresh renews it. */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerSignInWithRefresh"];
+                };
+            };
+            /** @description invalid_grant: the code is unknown, expired or used, another game's, the redirectUri is not exactly the one the code was made for, the codeVerifier does not match its challenge, or the player can no longer sign in. bad_request: the body is not a JSON object, not exactly one of gameId / gameKey, a field is missing, or codeVerifier is not 43-128 characters of A-Z a-z 0-9 - . _ ~. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "bad_request",
+                     *       "message": "The request is not valid."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description unauthorized. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "unauthorized",
+                     *       "message": "Invalid, expired, or revoked organization API key"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description banned, forbidden. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "banned",
+                     *       "message": "This address or account is banned from SplatterVault."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description game_not_found: no active game with that gameId / gameKey. provider_not_enabled: Sign in with SplatterVault is not turned on for the game. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "game_not_found",
+                     *       "message": "No such game."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description rate_limited: 30 a minute per address, 120 malformed or refused codes a minute per network and game, 600 sign-ins a minute per game. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "rate_limited",
+                     *       "message": "Too many requests. Try again shortly."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description internal_error. */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "internal_error",
+                     *       "message": "Something went wrong on our side. Please try again."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+            /** @description player_sign_in_disabled: player sign-in is off on this server. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "player_sign_in_disabled",
+                     *       "message": "Player sign-in is not available right now."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StudioError"];
+                };
+            };
+        };
+    };
     "playerAuth.studio.signIn": {
         parameters: {
             query?: never;
@@ -7538,7 +8104,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description email needs a body; clients that cannot send a DELETE body use POST /player-auth/link/email/remove. */
-                provider: "xsolla" | "meta" | "steam" | "playfab" | "supabase" | "email" | "device";
+                provider: "xsolla" | "meta" | "steam" | "playfab" | "supabase" | "email" | "device" | "splattervault";
             };
             cookie?: never;
         };

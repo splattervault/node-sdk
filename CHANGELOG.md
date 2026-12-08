@@ -6,9 +6,38 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+Sign in with SplatterVault. Players can now sign in to a game with their SplatterVault account (the game shows a code,
+the player approves it on the SplatterVault website; or a browser game redirects them there). Game clients do that
+through the engine SDKs or plain `fetch`; this package only verifies the tokens, so it gains no method.
+
+### Added
+
+- `PlayerSignInMethod` includes `"splattervault"`: `claims.amr` of a token from a SplatterVault sign-in (and from its
+  refreshes). `sub` is still the studio's player id, never the SplatterVault account. The verifier already accepted
+  any method; this only names it.
+- Generated types (`src/generated/studio-api.ts`) for the three new player operations
+  (`POST /player-auth/splattervault/activation`, `/activation/poll`, `/token`), their request and answer schemas, and
+  `IdentityProvider` with `splattervault`. They are game-client (no credential) operations: no SDK method.
+
 ### Changed
 
+- `tools/sdk-mock` 0.3.0 (the same files as the Unity SDK's `Tools~/sdk-mock` and the Godot and Unreal SDKs' `tools/sdk-mock`;
+  it keeps the player-areas route of 0.4.0): the Sign in with SplatterVault routes
+  (start, poll with pending / `slow_down` / denied / expired, the code exchange with PKCE), the controls
+  `/__mock/activation` (list, `approve`, `deny`, `expire`), `/__mock/authorize` and `/__mock/splattervault/disconnect`,
+  a short-interval option (`--activation-interval`, or `activationInterval` in `/__mock/config`), and refresh by the
+  sign-in's own method (a SplatterVault refresh token keeps `amr` splattervault and works with email sign-in off; with
+  Sign in with SplatterVault switched off its renewals are paused: 403 `sign_in_paused`, the sign-in kept);
+  it answers as the API's code does (a declined code says so first, `slow_down` also for an approved code and without moving the poll clock, an approval that can no longer sign in is declined, the code exchange wants exactly the redirect URI the code was made for), and a disconnect, an unlink of `splattervault` or an erase end what the account gave the player. Its self-test covers them.
+- The integration tests verify a SplatterVault sign-in's token and its refreshed token offline (`amr` splattervault).
 - Docs: the player-areas lookup (`POST /regions/player-areas`) now allows 500 requests a minute per caller (it was 120).
+
+### Notes
+
+- `openapi/studio-api.json` is the API's generated description (`npm run generate -- <the API's studio.openapi.json>`),
+  and `src/generated/studio-api.ts` is generated from it. Re-synced on 2026-12-08 from the API that serves both player
+  areas and Sign in with SplatterVault (besides the three operations: `sign_in_paused` on `POST /player-auth/refresh`,
+  the per-address cap on pending codes, and the player-areas limit of 500 requests a minute).
 
 ## [0.4.0] - 2026-12-08
 

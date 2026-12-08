@@ -246,6 +246,8 @@ What offline verification cannot know:
   `player_not_found` for an erased player.
 - **New sign-in methods.** `claims.amr` holds one sign-in method; a method SplatterVault adds after this SDK version is
   accepted too (the signature still proves SplatterVault issued the token), where the API's own list is closed.
+  `splattervault` (Sign in with SplatterVault) means the player approved your game with their SplatterVault account:
+  `sub` is still your studio's player id, never the account.
 
 The keys are cached as the answer's `Cache-Control` says, but at least 60 seconds and at most an hour; while
 SplatterVault cannot be reached, the last keys keep working for `staleIfErrorSeconds` (default 300) after they

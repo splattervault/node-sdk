@@ -30,8 +30,21 @@ const PROVIDER_RE = /^[a-z][a-z0-9_-]{0,31}$/;
 const MAX_INT32 = 2147483647;
 const MAX_GAME_KEY = 255;
 
-/** The sign-in methods the API issues tokens for today (new ones may be added; the verifier accepts any). */
-export type PlayerSignInMethod = "xsolla" | "meta" | "steam" | "studio" | "playfab" | "supabase" | "email" | "device";
+/**
+ * The sign-in methods the API issues tokens for today (new ones may be added; the verifier accepts any).
+ * `splattervault`: the player approved the game with their SplatterVault account ("Sign in with SplatterVault"); `sub`
+ * is still your studio's player id, never the account.
+ */
+export type PlayerSignInMethod =
+  | "xsolla"
+  | "meta"
+  | "steam"
+  | "studio"
+  | "playfab"
+  | "supabase"
+  | "email"
+  | "device"
+  | "splattervault";
 
 /** What a verified player token says. Only SplatterVault can have signed it. */
 export interface PlayerTokenClaims {

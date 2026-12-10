@@ -52,9 +52,16 @@ describe("regions.playerAreas", () => {
     expect(() => r.playerAreas([])).toThrow(RangeError);
     expect(() => r.playerAreas(Array.from({ length: 101 }, () => "1.2.3.4"))).toThrow(RangeError);
     expect(() => r.playerAreas(["1.2.3.4"], { areas: [] })).toThrow(RangeError);
-    expect(() => r.playerAreas(["1.2.3.4"], { areas: Array.from({ length: 8 }, () => "us-east") })).toThrow(RangeError);
+    expect(() => r.playerAreas(["1.2.3.4"], { areas: Array.from({ length: 9 }, () => "us-east") })).toThrow(/areas holds 1 to 8 area ids \(got 9\)/);
     expect(calls).toHaveLength(0);
     expect(() => r.playerAreas(Array.from({ length: 100 }, () => "1.2.3.4"))).not.toThrow();
+  });
+
+  it("sends up to 8 areas (every area, latam included)", async () => {
+    const { fetch, calls } = mockFetch({ status: 200, body: answer });
+    const all = ["us-east", "us-central", "us-west", "europe", "southeast-asia", "south-asia", "oceania", "latam"];
+    await client(fetch).regions.playerAreas(["203.0.113.10"], { areas: all });
+    expect(calls[0]!.body).toEqual({ playerIps: ["203.0.113.10"], areas: all });
   });
 
   it("retries a 503 (a safe read)", async () => {

@@ -56,6 +56,8 @@ export const OPERATIONS = {
   // Public, "List the region areas"; "for a private game, send your API key (X-API-Key) with gameKey".
   // Keyed (a website session, personal key or org key may call it), "Places players": a lookup only.
   "regions.playerAreas": { method: "POST", path: "/regions/player-areas", retry: "safe", read: true },
+  // Keyed (signed-in caller), "Typical time from starting a session ... ready": a lookup only; per-caller, never cached.
+  "regions.readyTimes": { method: "GET", path: "/regions/ready-times", retry: "safe" },
   "regions.areas": { method: "GET", path: "/regions/areas", retry: "safe", public: true, keyOptional: true },
 
   // ── Billing ────────────────────────────────────────────────────────────────────────────────────────────────────

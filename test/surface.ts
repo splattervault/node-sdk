@@ -20,6 +20,7 @@ export const SURFACE: Record<string, OperationId> = {
   "serverPools.list": "serverPools.list",
   "regions.nearest": "regions.nearest",
   "regions.areas": "regions.areas",
+  "regions.readyTimes": "regions.readyTimes",
   "regions.playerAreas": "regions.playerAreas",
   "games.getConfigurableArgs": "games.getConfigurableArgs",
 

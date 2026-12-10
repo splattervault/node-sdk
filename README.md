@@ -118,8 +118,9 @@ does not cover.
 
 #### Keep a match in an area
 
-`region` also takes an **area** id: `us-east`, `us-central`, `us-west`, `europe`, `southeast-asia`, `south-asia` or
-`oceania`. The session starts in the best available region of that area for `playerIps` (else your server's address)
+`region` also takes an **area** id: `us-east`, `us-central`, `us-west`, `europe`, `southeast-asia`, `south-asia`, `oceania` or
+`latam` (Latin America: the Vultr cities São Paulo, Mexico City and Santiago, switched on per game, for sessions only,
+never for pools). The session starts in the best available region of that area for `playerIps` (else your server's address)
 and never leaves it, a warm pool server included: when no region of the area can take it, the create is 400. The
 session's `region` is where it runs, and `requestedArea` the area you named (null for a region code or `AUTO`).
 
@@ -137,9 +138,11 @@ the SDK sends your API key, and without one it sends none (a public route, 120 r
 #### Queue players by area
 
 `sv.regions.playerAreas(playerIps, { areas })` places players in areas by GeoIP, so you can queue them by area before
-you start a match. Send 1 to 100 public addresses and, optionally, 1 to 7 area ids to choose among; each placed player
-gets the nearest of them. Their order only breaks exact ties and sets the default for players who can't be placed.
+you start a match. Send 1 to 100 public addresses and, optionally, 1 to 8 area ids to choose among (left out: every
+area, `latam` only while SplatterVault has one of its cities switched on); each placed player gets the nearest of them.
+Their order only breaks exact ties and sets the default for players who can't be placed.
 The answer has one row per address, in the order you sent them: `ip`, `located`, `area`, `region` and `countryCode`.
+`region` is the area's nearest DigitalOcean region; only in `latam`, which has none, is it a Vultr city.
 An address that cannot be placed gets `located: false`, the first area you listed (`us-east` when you list none), and
 a null `region` and `countryCode`. `sv.regions.playerArea(ip, { areas })` does it for one address.
 
@@ -154,6 +157,28 @@ key's organization, or your account), from any address. One call per player caps
 second, so batch up to 100 addresses in one `playerAreas` call. On a 429, wait for the window to end (`retryAfter`,
 from `X-RateLimit-Reset`) or batch; don't count on the SDK's own retries (it waits out at most 10 seconds by itself).
 Addresses are used to place, never stored.
+
+#### Show how long a region takes to be ready
+
+`sv.regions.readyTimes({ gameKey })` (or `{ gameTypeConfigId }`) gives the typical time from starting a session to the
+game being ready, per region, for one game, to show next to each region in a picker. Each region has `medianSeconds`,
+`warmMedianSeconds` and `coldMedianSeconds` over the last `windowDays` days (all `null` while `enoughData` is false,
+under `minSessions` sessions), its `area`, and `serverWaitingNow`: a server your next session there would start on is
+already running and free (pass `live: false` to skip that check for a session that starts later). A region that is not
+DigitalOcean's, such as the `latam` cities, and has too little data carries `estimatedSeconds` with `estimated: true`
+instead: a typical figure, not a measurement, so show it as "about". `organizationId` and `serverSizeId` pick the scope
+and size the session would use.
+
+```ts
+const { regions } = await sv.regions.readyTimes({ gameKey: "my-game" });
+for (const r of regions) {
+  const secs = r.medianSeconds ?? r.estimatedSeconds; // undefined: nothing to show
+  if (secs !== undefined) console.log(r.region, `${r.estimated ? "about " : ""}${Math.round(secs)} s`);
+}
+```
+
+Needs your API key (the SDK sends it) and a game your key may start sessions on (else 404). Never cached; limited to 60
+requests a minute per caller.
 
 #### Claim a server from a pool yourself
 
@@ -416,7 +441,7 @@ operation's codes are listed in the [Studio API reference](https://splattervault
 Rate limits: the studio routes (player sign-in, player data, the store) answer `429 rate_limited` with `Retry-After`
 when a key or a player sends too much. The game-server session and billing routes set no rate limit of their own:
 they never answer 429 (their transient failures are 500, 502, 503, 504 or no answer). `regions.nearest` and
-`regions.areas` (public) are limited per calling address, and `regions.playerAreas` / `regions.playerArea` to 500
+`regions.areas` (public) are limited per calling address, `regions.readyTimes` to 60 requests a minute per caller, and `regions.playerAreas` / `regions.playerArea` to 500
 requests a minute per caller (your key's organization, or your account): their 429 has no code (`code` null, `status`
 429) and `retryAfter` from the answer's `X-RateLimit-Reset`.
 
@@ -494,7 +519,7 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 | `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `rename`, `reschedule`, `cancelSchedule` |
 | `sv.sessions.subscription` | `create`, `list`, `stop`, `rename`, `reschedule`, `cancelSchedule` (subscription-billed) |
 | `sv.serverPools` | `claim`, `list` |
-| `sv.regions` | `nearest`, `areas`, `playerAreas`, `playerArea` |
+| `sv.regions` | `nearest`, `areas`, `playerAreas`, `playerArea`, `readyTimes` |
 | `sv.games` | `getConfigurableArgs` |
 | `sv.billing` | `getCredits`, `getCreditStats`, `getOrgCredits`, `getOrgSubscriptions`, `getOrgCreditsById`, `getOrgSubscriptionById`, `getSubscriptions`, `getUsage` |
 | `sv.players` | `signIn`, `import`, `erase` |

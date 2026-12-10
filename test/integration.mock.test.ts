@@ -114,6 +114,38 @@ describe.skipIf(!MOCK)("against the mock API", () => {
     });
   });
 
+  describe("region ready times (keyed)", () => {
+    it("answers for the test game with medians, and the Latin America estimates", async () => {
+      const t = await sv().regions.readyTimes({ gameKey: GAME_KEY });
+      expect(t).toMatchObject({ windowDays: 14, minSessions: 5, computedAt: expect.any(String) });
+      expect(t.regions.find((r) => r.region === "NYC3")).toMatchObject({ enoughData: true, medianSeconds: 12.4 });
+      const est = Object.fromEntries(t.regions.filter((r) => r.estimated).map((r) => [r.region, r.estimatedSeconds]));
+      expect(est).toEqual({ VMIA: 150, VSAO: 210, VMEX: 180, VSCL: 210 });
+      await expect(sv().regions.readyTimes({ gameTypeConfigId: GAME_ID, live: false })).resolves.toMatchObject({ regions: expect.any(Array) });
+      await expect(sv().regions.readyTimes({ gameKey: "nope" })).rejects.toMatchObject({ status: 404 });
+      const logged = await requests("/regions/ready-times");
+      expect(logged.map((r) => [r.status, r.headers.xApiKey])).toEqual([[200, true], [200, true], [404, true]]);
+    });
+
+    it("lists the test game's latam area with its key, and not without", async () => {
+      const own = await sv().regions.areas({ gameKey: GAME_KEY });
+      expect(own.areas.at(-1)).toEqual({ id: "latam", label: "Latin America", regions: ["VSAO", "VMEX", "VSCL"] });
+    });
+  });
+
+  describe("player areas (keyed)", () => {
+    it("accepts latam, alone or with the other areas, and lists it by default (its cities are on in the mock)", async () => {
+      const only = await sv().regions.playerAreas(["203.0.113.10", "10.0.0.1"], { areas: ["latam"] });
+      expect(only.players).toEqual([
+        { ip: "203.0.113.10", located: true, area: "latam", region: "VSAO", countryCode: "US" },
+        { ip: "10.0.0.1", located: false, area: "latam", region: null, countryCode: null }
+      ]);
+      const all = ["us-east", "us-central", "us-west", "europe", "southeast-asia", "south-asia", "oceania", "latam"];
+      await expect(sv().regions.playerAreas(["198.51.100.4"], { areas: all })).resolves.toMatchObject({ players: [{ area: "europe" }] });
+      await expect(sv().regions.playerAreas(["203.0.113.10"])).resolves.toMatchObject({ players: [{ area: "us-east", region: "NYC3" }] });
+    });
+  });
+
   describe("region areas (public; the API key only with a gameKey)", () => {
     it("lists the areas without the key, and the test game's own Vultr city with it", async () => {
       const plain = await sv().regions.areas();

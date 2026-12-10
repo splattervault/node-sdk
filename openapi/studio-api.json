@@ -4295,8 +4295,8 @@
               "example": "us-east"
             },
             "minItems": 1,
-            "maxItems": 7,
-            "description": "The areas to choose from (area ids from GET /regions/areas, any spelling such as us-east or US East), no duplicates. Left out: every area. A player is placed in the nearest of these; one GeoIP cannot place gets the first listed."
+            "maxItems": 8,
+            "description": "The areas to choose from (area ids from GET /regions/areas, any spelling such as us-east or US East), no duplicates. Left out: every area, latam (Latin America) only while one of its cities is switched on. A player is placed in the nearest of these; one GeoIP cannot place gets the first listed."
           }
         }
       },
@@ -4326,7 +4326,7 @@
           },
           "region": {
             "type": "string",
-            "description": "The area's nearest member region to the player, or null when the address was not placed.",
+            "description": "The area's nearest DigitalOcean region to the player, or null when the address was not placed. Only in an area with no DigitalOcean region (latam) is it a Vultr city (VSAO, VMEX or VSCL). An area's Vultr cities still count for which area is nearest, enabled for your game or not.",
             "nullable": true,
             "example": "NYC3"
           },
@@ -4350,6 +4350,92 @@
               "$ref": "#/components/schemas/PlayerArea"
             },
             "description": "One entry per address sent, in request order."
+          }
+        }
+      },
+      "RegionReadyTime": {
+        "type": "object",
+        "required": [
+          "region",
+          "area",
+          "enoughData",
+          "medianSeconds",
+          "warmMedianSeconds",
+          "coldMedianSeconds",
+          "serverWaitingNow"
+        ],
+        "properties": {
+          "region": {
+            "type": "string",
+            "description": "The region code.",
+            "example": "NYC3"
+          },
+          "area": {
+            "type": "string",
+            "description": "The region's area id (GET /regions/areas), or null for a region in none.",
+            "nullable": true,
+            "example": "us-east"
+          },
+          "enoughData": {
+            "type": "boolean",
+            "description": "At least minSessions of this game's sessions became ready here in the window."
+          },
+          "medianSeconds": {
+            "type": "number",
+            "description": "Median seconds from start to ready, unrounded; null without enough data.",
+            "nullable": true
+          },
+          "warmMedianSeconds": {
+            "type": "number",
+            "description": "Median of the sessions served from a warm server; null without enough data.",
+            "nullable": true
+          },
+          "coldMedianSeconds": {
+            "type": "number",
+            "description": "Median of the cold-started sessions; null without enough data.",
+            "nullable": true
+          },
+          "serverWaitingNow": {
+            "type": "boolean",
+            "description": "A server your next session here would start on is running and free right now."
+          },
+          "estimatedSeconds": {
+            "type": "number",
+            "description": "Only on a region without enough data that is not DigitalOcean's: a typical seconds to ready (an estimate, not a measurement)."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "Present (true) exactly when estimatedSeconds is."
+          }
+        }
+      },
+      "ReadyTimesAnswer": {
+        "type": "object",
+        "required": [
+          "windowDays",
+          "minSessions",
+          "computedAt",
+          "regions"
+        ],
+        "properties": {
+          "windowDays": {
+            "type": "number",
+            "description": "The window the medians cover, in days."
+          },
+          "minSessions": {
+            "type": "number",
+            "description": "The fewest sessions a region needs before its medians are reported."
+          },
+          "computedAt": {
+            "type": "string",
+            "description": "When the history figures were computed (ISO), or null when none could be yet.",
+            "nullable": true
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegionReadyTime"
+            }
           }
         }
       },
@@ -14527,7 +14613,7 @@
             }
           },
           "400": {
-            "description": "playerIps is not an array of 1 to 100 IPv4 or IPv6 addresses, or areas is not 1 to 7 distinct area ids.",
+            "description": "playerIps is not an array of 1 to 100 IPv4 or IPv6 addresses, or areas is not 1 to 8 distinct area ids.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -14594,7 +14680,7 @@
             }
           }
         },
-        "description": "Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas, default every area), get one entry per address in request order: the nearest listed area, its nearest region, and the country. Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts.",
+        "description": "Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas; left out: every area, latam only while one of its cities is switched on), get one entry per address in request order: the nearest listed area, its nearest region, and the country. An area's Vultr cities count for distance like its other regions, whether or not they are enabled for your game, but region names a Vultr city only in an area with no DigitalOcean region (latam: VSAO, VMEX or VSCL); elsewhere it is the area's nearest DigitalOcean region (Indianapolis: us-central, MKC1). Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts; latam (Latin America) takes no server pool, and starts only a game enabled for its cities (GET /regions/areas with gameKey lists it only then): list your own areas when you do not run it.",
         "summary": "Place each player in a queue area: { playerIps, areas? } (IPv4/IPv6, at most 100)",
         "operationId": "regions.playerAreas",
         "tags": [
@@ -14631,6 +14717,235 @@
             "lang": "TypeScript",
             "label": "TypeScript (@splattervault/server)",
             "source": "// POST /regions/player-areas with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\n// sv.regions.playerAreas and sv.regions.playerArea: @splattervault/server 0.4.0 or later.\n// Your match server knows the players' addresses; none is stored.\nconst { players } = await sv.regions.playerAreas([\"198.51.100.23\", \"203.0.113.54\"], { areas: [\"us-east\", \"europe\"] });\n// players[0]: { ip, located, area, region, countryCode }; area is what to send as region on session create.\nconst one = await sv.regions.playerArea(\"198.51.100.23\", { areas: [\"us-east\", \"europe\"] }); // a single player"
+          }
+        ]
+      }
+    },
+    "/regions/ready-times": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Per-region ready times",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyTimesAnswer"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the ETag.",
+            "headers": {
+              "ETag": {
+                "description": "A weak ETag (W/\"...\"): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "description": "No game named, or an id that is not a positive integer.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "organizationId given without org:create_sessions in it. A platform ban answers PlatformBanRefusal (banned: true) instead.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlatformError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformBanRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Game not found, deleted, inactive, or not one the caller may use.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this caller",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformError"
+                }
+              }
+            }
+          }
+        },
+        "description": "For each region: medianSeconds, warmMedianSeconds and coldMedianSeconds over the last 14 days of this game's sessions that became ready (scheduled sessions left out; enoughData false and null medians under 5 sessions), and serverWaitingNow: a warm pool server or a held server this caller's next session there would start on is free right now (the session create's own claim rules, read only; organizationId = the scope the session would be created in, needing org:create_sessions; serverSizeId = the size, default the game's; live=false skips it for a session that starts later). A region on a provider other than DigitalOcean (such as the Vultr cities) with too little data carries estimatedSeconds and estimated: true instead: a typical figure, not a measurement. Name the game by gameTypeConfigId or gameKey. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key). Answers for a game the caller may start sessions on (the session form's rule); any other game is 404.",
+        "summary": "Typical time from starting a session to the game being ready, per region, for one game",
+        "operationId": "regions.readyTimes",
+        "tags": [
+          "Regions"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "gameTypeConfigId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The game's id. Name the game by this or gameKey."
+          },
+          {
+            "in": "query",
+            "name": "gameKey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The game's key. Name the game by this or gameTypeConfigId."
+          },
+          {
+            "in": "query",
+            "name": "organizationId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The scope the session would be created in; needs org:create_sessions there. An organization API key reads its own."
+          },
+          {
+            "in": "query",
+            "name": "serverSizeId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The server size; default the game's."
+          },
+          {
+            "in": "query",
+            "name": "live",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "false: skip the live (server waiting now) check, for a session that starts later."
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "websiteSession": []
+          },
+          {
+            "personalApiKey": []
+          },
+          {
+            "orgApiKey": []
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "# Per region: the typical seconds from starting a session to the game being ready. A region without enough data (under minSessions sessions) has null medians; one that is not DigitalOcean's, such as a Vultr city, carries estimatedSeconds with estimated: true instead: show it as \"about\".\ncurl -X GET 'https://splattervault.com/rest/regions/ready-times?gameTypeConfigId=42' \\\n  -H \"X-API-Key: $SV_API_KEY\""
+          },
+          {
+            "lang": "TypeScript",
+            "label": "TypeScript (@splattervault/server)",
+            "source": "// GET /regions/ready-times with @splattervault/server 0.2 (preview), Node.js 20+, on your backend only: never in a game build.\nimport { SplatterVault } from \"@splattervault/server\";\n\nconst sv = new SplatterVault({ apiKey: process.env.SV_API_KEY }); // an organization key, from your server's secrets\nconst { regions } = await sv.regions.readyTimes({ gameTypeConfigId: 42 });\nconst secs = (r) => r.medianSeconds ?? r.estimatedSeconds; // undefined: nothing to show; r.estimated: say \"about\""
           }
         ]
       }

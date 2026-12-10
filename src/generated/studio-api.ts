@@ -871,9 +871,29 @@ export interface paths {
         put?: never;
         /**
          * Place each player in a queue area: { playerIps, areas? } (IPv4/IPv6, at most 100)
-         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas, default every area), get one entry per address in request order: the nearest listed area, its nearest region, and the country. Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts.
+         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas; left out: every area, latam only while one of its cities is switched on), get one entry per address in request order: the nearest listed area, its nearest region, and the country. An area's Vultr cities count for distance like its other regions, whether or not they are enabled for your game, but region names a Vultr city only in an area with no DigitalOcean region (latam: VSAO, VMEX or VSCL); elsewhere it is the area's nearest DigitalOcean region (Indianapolis: us-central, MKC1). Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts; latam (Latin America) takes no server pool, and starts only a game enabled for its cities (GET /regions/areas with gameKey lists it only then): list your own areas when you do not run it.
          */
         post: operations["regions.playerAreas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/regions/ready-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Typical time from starting a session to the game being ready, per region, for one game
+         * @description For each region: medianSeconds, warmMedianSeconds and coldMedianSeconds over the last 14 days of this game's sessions that became ready (scheduled sessions left out; enoughData false and null medians under 5 sessions), and serverWaitingNow: a warm pool server or a held server this caller's next session there would start on is free right now (the session create's own claim rules, read only; organizationId = the scope the session would be created in, needing org:create_sessions; serverSizeId = the size, default the game's; live=false skips it for a session that starts later). A region on a provider other than DigitalOcean (such as the Vultr cities) with too little data carries estimatedSeconds and estimated: true instead: a typical figure, not a measurement. Name the game by gameTypeConfigId or gameKey. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key). Answers for a game the caller may start sessions on (the session form's rule); any other game is 404.
+         */
+        get: operations["regions.readyTimes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3324,7 +3344,7 @@ export interface components {
         PlayerAreasRequest: {
             /** @description The players' public addresses (IPv4 or IPv6), 1 to 100; never stored or logged. Duplicates are answered one entry each. An address that is not IPv4 or IPv6 is 400. */
             playerIps: string[];
-            /** @description The areas to choose from (area ids from GET /regions/areas, any spelling such as us-east or US East), no duplicates. Left out: every area. A player is placed in the nearest of these; one GeoIP cannot place gets the first listed. */
+            /** @description The areas to choose from (area ids from GET /regions/areas, any spelling such as us-east or US East), no duplicates. Left out: every area, latam (Latin America) only while one of its cities is switched on. A player is placed in the nearest of these; one GeoIP cannot place gets the first listed. */
             areas?: string[];
         };
         PlayerArea: {
@@ -3341,7 +3361,7 @@ export interface components {
              */
             area: string;
             /**
-             * @description The area's nearest member region to the player, or null when the address was not placed.
+             * @description The area's nearest DigitalOcean region to the player, or null when the address was not placed. Only in an area with no DigitalOcean region (latam) is it a Vultr city (VSAO, VMEX or VSCL). An area's Vultr cities still count for which area is nearest, enabled for your game or not.
              * @example NYC3
              */
             region: string | null;
@@ -3354,6 +3374,41 @@ export interface components {
         PlayerAreasAnswer: {
             /** @description One entry per address sent, in request order. */
             players: components["schemas"]["PlayerArea"][];
+        };
+        RegionReadyTime: {
+            /**
+             * @description The region code.
+             * @example NYC3
+             */
+            region: string;
+            /**
+             * @description The region's area id (GET /regions/areas), or null for a region in none.
+             * @example us-east
+             */
+            area: string | null;
+            /** @description At least minSessions of this game's sessions became ready here in the window. */
+            enoughData: boolean;
+            /** @description Median seconds from start to ready, unrounded; null without enough data. */
+            medianSeconds: number | null;
+            /** @description Median of the sessions served from a warm server; null without enough data. */
+            warmMedianSeconds: number | null;
+            /** @description Median of the cold-started sessions; null without enough data. */
+            coldMedianSeconds: number | null;
+            /** @description A server your next session here would start on is running and free right now. */
+            serverWaitingNow: boolean;
+            /** @description Only on a region without enough data that is not DigitalOcean's: a typical seconds to ready (an estimate, not a measurement). */
+            estimatedSeconds?: number;
+            /** @description Present (true) exactly when estimatedSeconds is. */
+            estimated?: boolean;
+        };
+        ReadyTimesAnswer: {
+            /** @description The window the medians cover, in days. */
+            windowDays: number;
+            /** @description The fewest sessions a region needs before its medians are reported. */
+            minSessions: number;
+            /** @description When the history figures were computed (ISO), or null when none could be yet. */
+            computedAt: string | null;
+            regions: components["schemas"]["RegionReadyTime"][];
         };
         RegionAreasAnswer: {
             /** @description The areas, in display order. An area with no region to use is left out. */
@@ -9150,7 +9205,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlayerAreasAnswer"];
                 };
             };
-            /** @description playerIps is not an array of 1 to 100 IPv4 or IPv6 addresses, or areas is not 1 to 7 distinct area ids. */
+            /** @description playerIps is not an array of 1 to 100 IPv4 or IPv6 addresses, or areas is not 1 to 8 distinct area ids. */
             400: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
@@ -9178,6 +9233,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "regions.readyTimes": {
+        parameters: {
+            query?: {
+                /** @description The game's id. Name the game by this or gameKey. */
+                gameTypeConfigId?: number;
+                /** @description The game's key. Name the game by this or gameTypeConfigId. */
+                gameKey?: string;
+                /** @description The scope the session would be created in; needs org:create_sessions there. An organization API key reads its own. */
+                organizationId?: number;
+                /** @description The server size; default the game's. */
+                serverSizeId?: number;
+                /** @description false: skip the live (server waiting now) check, for a session that starts later. */
+                live?: boolean;
+            };
+            header?: {
+                /** @description The ETag of an earlier answer of this route: 304 with no body when the answer is unchanged. Send it with `Cache-Control: max-age=0`, not `no-cache`: a request that says no-cache always gets the full answer, and Node's fetch adds `Cache-Control: no-cache` to any request with If-None-Match unless you set Cache-Control yourself. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-region ready times */
+            200: {
+                headers: {
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyTimesAnswer"];
+                };
+            };
+            /** @description Not modified: If-None-Match matched the ETag. */
+            304: {
+                headers: {
+                    /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */
+                    ETag?: string;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No game named, or an id that is not a positive integer. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description organizationId given without org:create_sessions in it. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Game not found, deleted, inactive, or not one the caller may use. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Too many requests from this caller */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
                 };
             };
             /** @description Server error */

@@ -28,7 +28,7 @@ module.exports = async function run(sdk, label, gameServer) {
   const { SplatterVault, SplatterVaultError, PlayerTokenError, verifyPlayerToken, readSessionEnvironment, SDK_VERSION, OPERATIONS, connectionUrl } = sdk;
   assert.equal(typeof SplatterVault, "function", `${label}: SplatterVault`);
   assert.match(SDK_VERSION, /^\d+\.\d+\.\d+/);
-  assert.equal(Object.keys(OPERATIONS).length, 52);
+  assert.equal(Object.keys(OPERATIONS).length, 53);
 
   const calls = [];
   const fetch = async (url, init) => {

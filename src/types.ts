@@ -36,6 +36,10 @@ export type PlayerAreasRequest = Schemas["PlayerAreasRequest"];
 export type PlayerAreasAnswer = Schemas["PlayerAreasAnswer"];
 /** One player of `regions.playerAreas()`: `ip`, `located`, `area`, `region` and `countryCode` (the last two null when unplaced). */
 export type PlayerArea = PlayerAreasAnswer["players"][number];
+export type ReadyTimesAnswer = Schemas["ReadyTimesAnswer"];
+/** One region of `regions.readyTimes()`: medians (null without enough data), `serverWaitingNow`, and `estimatedSeconds` + `estimated: true` for a region still without enough data. */
+export type RegionReadyTime = Schemas["RegionReadyTime"];
+export type ReadyTimesQuery = Query<"regions.readyTimes">;
 export type RegionArea = Schemas["RegionArea"];
 export type RegionAreasAnswer = Schemas["RegionAreasAnswer"];
 /** Options of `regions.areas()`. */

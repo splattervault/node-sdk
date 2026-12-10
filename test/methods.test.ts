@@ -159,6 +159,14 @@ const CASES: Case[] = [
   },
   {
     // Keyed (not public): the SDK sends the API key.
+    method: "regions.readyTimes",
+    call: (sv) => sv.regions.readyTimes({ gameKey: "k" }),
+    http: "GET",
+    url: "/regions/ready-times?gameKey=k",
+    reply: ok({ windowDays: 14, minSessions: 5, computedAt: null, regions: [] })
+  },
+  {
+    // Keyed (not public): the SDK sends the API key.
     method: "regions.playerAreas",
     call: (sv) => sv.regions.playerAreas(["203.0.113.10"], { areas: ["us-east"] }),
     http: "POST",

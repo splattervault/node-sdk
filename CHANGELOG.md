@@ -4,6 +4,27 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- `sv.regions.readyTimes({ gameKey | gameTypeConfigId, organizationId?, serverSizeId?, live? })`:
+  `GET /regions/ready-times`, the typical time from starting a session to the game being ready, per region. A region
+  that is not DigitalOcean's and has too little data (the Vultr cities, including the Latin America ones) carries
+  `estimatedSeconds` with `estimated: true`. Types `ReadyTimesAnswer`, `RegionReadyTime`, `ReadyTimesQuery`,
+  `ReadyTimesGame`.
+- The `latam` area (Latin America: São Paulo, Mexico City, Santiago; sessions only) is documented in the README, and
+  the mock lists it for its test game.
+
+### Changed
+
+- `sv.regions.playerAreas()` / `playerArea()` take up to 8 areas in `options.areas` (was 7), so every area, `latam`
+  included, can be listed. Without `areas`, the API lists `latam` only while one of its cities is switched on. A
+  player's `region` is the area's nearest DigitalOcean region; only in `latam` is it a Vultr city. The mock accepts
+  `latam` in `areas` and includes it by default.
+
 ## [0.5.0] - 2026-12-08
 
 Sign in with SplatterVault. Players can now sign in to a game with their SplatterVault account (the game shows a code,

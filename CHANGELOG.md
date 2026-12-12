@@ -4,7 +4,13 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- `reportPlayerCount(count)` (also from `@splattervault/server/game-server`): tells an always-on server how many players
+  are in your game, by writing `SV_STATUS_FILE`. No-op without that variable; `RangeError` unless `count` is a whole
+  number from 0 to 100000. Needs an always-on server with agent 1.2.0 or later.
 
 ## [0.6.0] - 2026-12-09
 

@@ -16,7 +16,8 @@ function token(privateKey, kid, now) {
 // The game-server entry (@splattervault/server/game-server): no API client, TLS helpers that refuse clearly.
 function checkGameServer(gs, label) {
   assert.deepEqual(Object.keys(gs).filter((k) => k !== "default" && k !== "__esModule").sort(), [
-    "GameServerTlsError", "TLS_CERT_FILE_ENV", "TLS_KEY_FILE_ENV", "loadTls", "readSessionEnvironment", "tlsFiles", "watchTls"
+    "GameServerTlsError", "MAX_REPORTED_PLAYERS", "TLS_CERT_FILE_ENV", "TLS_KEY_FILE_ENV", "loadTls", "readSessionEnvironment",
+    "reportPlayerCount", "tlsFiles", "watchTls"
   ], `${label}: game-server exports`);
   assert.equal(gs.tlsFiles({}), null);
   assert.throws(() => gs.loadTls({ env: {} }), (e) => e instanceof gs.GameServerTlsError && e.code === "tls_not_configured");

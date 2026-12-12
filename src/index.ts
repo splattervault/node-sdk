@@ -47,6 +47,7 @@ export {
 } from "./playerToken/verify.js";
 export { type PlayerTokenJwk, type PlayerTokenJwks } from "./playerToken/jwks.js";
 export { readSessionEnvironment, type SessionEnvironment } from "./sessionEnv.js";
+export { MAX_REPORTED_PLAYERS, reportPlayerCount } from "./reportPlayerCount.js";
 export { Billing } from "./resources/billing.js";
 export { PlayerData, type DataReadQuery, type ErasedPlayersQuery, type GameId } from "./resources/playerData.js";
 export { Players } from "./resources/players.js";

@@ -512,6 +512,22 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 `{{gamePort}}` is the game's configured port. Players are told that same port as the session's
 `connection.primaryPort`.
 
+### Show your player count on an always-on server
+
+On an always-on (Master / API) server, call `reportPlayerCount` whenever the number of players in your game changes,
+and at least once a minute. The server's page then shows that count; without it the page shows network connections
+only. A count older than 2 minutes is ignored. It needs an always-on server with agent 1.2.0 or later, and does
+nothing anywhere else (it is a no-op when `SV_STATUS_FILE` is not set).
+
+```ts
+import { reportPlayerCount } from "@splattervault/server/game-server";
+
+setInterval(() => reportPlayerCount(connectedPlayers.size), 30_000); // plus a call when someone joins or leaves
+```
+
+It writes `{"players": n, "at": "<time>"}` to the file named by `SV_STATUS_FILE` (a new file renamed into place), throws
+a `RangeError` unless the count is a whole number from 0 to 100000, and never throws because of the disk.
+
 ## API
 
 | Namespace | Methods |

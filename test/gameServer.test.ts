@@ -248,10 +248,12 @@ describe("the game-server entry", () => {
   it("exports the session environment and TLS helpers, and no API client", () => {
     expect(Object.keys(gameServer).sort()).toEqual([
       "GameServerTlsError",
+      "MAX_REPORTED_PLAYERS",
       "TLS_CERT_FILE_ENV",
       "TLS_KEY_FILE_ENV",
       "loadTls",
       "readSessionEnvironment",
+      "reportPlayerCount",
       "tlsFiles",
       "watchTls"
     ]);

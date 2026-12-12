@@ -17,6 +17,7 @@
  * @module game-server
  */
 export { readSessionEnvironment, type SessionEnvironment } from "../sessionEnv.js";
+export { MAX_REPORTED_PLAYERS, reportPlayerCount } from "../reportPlayerCount.js";
 export {
   GameServerTlsError,
   loadTls,

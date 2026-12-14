@@ -340,6 +340,70 @@ const { token, expiresAt, player } = await sv.players.signIn({ gameId: 42, exter
 // Send token to the game client. The same externalId is always the same player (player.id).
 ```
 
+### Player servers
+
+Let a player start a server for your game and pay for it from their own SplatterVault account (set up in the game
+console, Player servers; use an organization key, on your server only: the key never goes to a browser or a game
+client). The player connects once, approves a monthly limit, and your backend then starts, lists and stops their servers.
+
+**Connect flow**
+
+1. Start: your backend makes a link for this player. `state` is a random value (16 to 512 characters) that you make
+   for each link and tie to **this player's own browser session** (a cookie, or your session store).
+2. Send the player's browser to `authorizeUrl` (it works once, for `expiresIn` seconds).
+3. The player approves and comes back to your `redirectUri` (one registered for the game) with `code` and `state`.
+4. **Check that `state` is the one tied to this player's browser session** (and refuse the request when it is not),
+   then exchange the `code` within 60 seconds. A code works once.
+
+```ts
+import { randomBytes } from "node:crypto";
+
+// 1. Start: remember `state` against the player's session.
+const state = randomBytes(24).toString("base64url");
+session.playerConnectState = state;
+const { authorizeUrl } = await sv.players.connect.start({
+  gameId: 42,
+  playerId, // the player's SplatterVault player id (the `sub` of their player token)
+  playerDisplayName: "Nova",
+  redirectUri: "https://game.example.com/connected",
+  state
+});
+// 2. res.redirect(authorizeUrl)
+
+// 3-4. On your /connected route:
+if (req.query.state !== session.playerConnectState) return res.status(400).end();
+const connection = await sv.players.connect.exchange({
+  code: String(req.query.code),
+  redirectUri: "https://game.example.com/connected" // the same one
+});
+```
+
+**Start, list, stop**
+
+```ts
+const status = await sv.players.connection(playerId, { gameId: 42 }); // { connected, spending, canStart, buyUrl, needsCredits }
+if (status.canStart) {
+  const server = await sv.players.servers.start(playerId, { gameId: 42, serverSizeId: 7, requestedArea: "us-east", idleTimeoutMinutes: 30 });
+  // server.id, server.code, server.connection (null until the server has an address: poll list)
+}
+const servers = await sv.players.servers.list(playerId, { gameId: 42 }); // every running one and the newest 20
+await sv.players.servers.stop(playerId, servers[0].id);
+```
+
+A player who has not connected is `connected: false`, not an error. `launchArgs` may only hold arguments the game lets
+players set; any other flag is `400 bad_launch_args`. The SDK never resends a connect, start or stop by itself.
+
+**`buyUrl` and `needsCredits`**: `connection()` always carries `buyUrl`, a SplatterVault page where the player buys
+credits, and `needsCredits`, true when their credits are low. Show the link before they try to start. When a start is
+refused with `402 insufficient_credits`, the error carries the same link as `err.buyUrl` (null on every other error);
+send the player there. After buying, SplatterVault returns them to the return address you registered for the game.
+
+**Errors** (key on `err.code`): `bad_request`, `bad_launch_args` (400); `invalid_code` (400, the code is unknown,
+expired, used or for another `redirectUri`); `unknown_player` (404); `insufficient_credits` (402, with `buyUrl`);
+`not_connected`, `spending_off`, `spending_limit_reached`, `game_not_enabled`, `api_key_game_not_allowed`, `banned`
+(403); `identity_in_use`, `connected_to_other_player`, `too_many_servers` (409, two running per player per game);
+`rate_limited` (429); `off` (503, player servers are switched off).
+
 ## Browser games (wss://)
 
 A web page served over https may only open **secure** WebSockets (`wss://`), and a browser checks the server's
@@ -432,6 +496,7 @@ try {
 | `requestId` | The answer's `x-request-id`: quote it when you contact support. |
 | `errorName`, `errors` | The session and billing routes' `{ name, errors }` (e.g. `BAD_REQUEST`). |
 | `outcomeUnknown` | True when a write may or may not have been applied (no answer, 500/502/504, an abort mid-send, a resent `ifVersion` write that met a conflict). Always false for reads. |
+| `buyUrl` | `insufficient_credits` only (a player server start): the page where the player buys credits. Null otherwise. |
 | `idempotencyKey` | The `Idempotency-Key` a store change was sent with (yours or the SDK's): send the change again with it to settle an unknown outcome. |
 | `operationId`, `method`, `path`, `attempts`, `body` | What failed, and how many times it was sent. |
 
@@ -538,7 +603,9 @@ a `RangeError` unless the count is a whole number from 0 to 100000, and never th
 | `sv.regions` | `nearest`, `areas`, `playerAreas`, `playerArea`, `readyTimes` |
 | `sv.games` | `getConfigurableArgs` |
 | `sv.billing` | `getCredits`, `getCreditStats`, `getOrgCredits`, `getOrgSubscriptions`, `getOrgCreditsById`, `getOrgSubscriptionById`, `getSubscriptions`, `getUsage` |
-| `sv.players` | `signIn`, `import`, `erase` |
+| `sv.players` | `signIn`, `import`, `erase`, `connection` |
+| `sv.players.connect` | `start`, `exchange` |
+| `sv.players.servers` | `start`, `list`, `stop` |
 | `sv.playerData` | `resolve`, `get`, `update`, `clear`, `getMany`, `writeMany`, `getGameData`, `updateGameData`, `import`, `listErasedPlayers`, `erasedPlayerPages` |
 | `sv.store` | `getCatalog`, `getPlayer`, `getHistory`, `historyPages`, `grant`, `consume`, `purchase`, `updateItem`, `reverse`, `syncMetaPurchases`, `importCatalog`, `importHoldings` |
 | `sv` | `verifyPlayerToken` |

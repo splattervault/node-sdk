@@ -50,7 +50,7 @@ export { readSessionEnvironment, type SessionEnvironment } from "./sessionEnv.js
 export { MAX_REPORTED_PLAYERS, reportPlayerCount } from "./reportPlayerCount.js";
 export { Billing } from "./resources/billing.js";
 export { PlayerData, type DataReadQuery, type ErasedPlayersQuery, type GameId } from "./resources/playerData.js";
-export { Players } from "./resources/players.js";
+export { PlayerConnect, Players, PlayerServers } from "./resources/players.js";
 export { MAX_PLAYER_AREA_IPS, MAX_PLAYER_IPS, type ReadyTimesGame, Regions } from "./resources/regions.js";
 export {
   Games,

@@ -37,6 +37,13 @@ export const SURFACE: Record<string, OperationId> = {
   "players.import": "playerAuth.studio.importPlayers",
   "players.erase": "playerAuth.studio.erasePlayer",
 
+  "players.connect.start": "playerServers.connect.start",
+  "players.connect.exchange": "playerServers.connect.exchange",
+  "players.connection": "playerServers.connection",
+  "players.servers.start": "playerServers.start",
+  "players.servers.list": "playerServers.list",
+  "players.servers.stop": "playerServers.stop",
+
   "playerData.resolve": "studioData.resolvePlayers",
   "playerData.get": "studioData.getPlayerData",
   "playerData.update": "studioData.updatePlayerData",
@@ -70,4 +77,4 @@ export const HELPERS: Record<string, OperationId> = {
 };
 
 /** The client's resource namespaces (nested ones with a dot). */
-export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "regions", "games", "billing", "players", "playerData", "store"];
+export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "regions", "games", "billing", "players", "playerData", "store", "players.connect", "players.servers"];

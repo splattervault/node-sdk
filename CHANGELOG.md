@@ -4,6 +4,22 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- Player servers: a player connects their SplatterVault account to your game and pays for servers you start for them.
+  `sv.players.connect.start` / `connect.exchange` (`POST /studio/player-connect`, `/exchange`),
+  `sv.players.connection(playerId, { gameId })`, and `sv.players.servers.start` / `list` / `stop`. Organization key,
+  server-side only. The README has the connect flow (check that `state` is tied to the player's browser session, then
+  exchange within 60 seconds).
+- `buyUrl` (a page where the player buys credits) and `needsCredits` (true when their credits are low) on the
+  connection answer, and `SplatterVaultError.buyUrl` on a `402 insufficient_credits` refusal (null on every other
+  error). Until the API description declares the two answer fields, `PlayerConnectionStatus` adds them to the generated type.
+- Types `PlayerConnectStartRequest`, `PlayerConnectStarted`, `PlayerConnectExchangeRequest`, `PlayerConnection`,
+  `PlayerConnectionStatus`, `PlayerServerSpending`, `PlayerServerStartRequest`, `PlayerServerStarted`,
+  `PlayerServerSummary`, `PlayerServerStopped`.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added

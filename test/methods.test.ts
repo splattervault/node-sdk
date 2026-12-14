@@ -263,6 +263,52 @@ const CASES: Case[] = [
     url: `/player-auth/studio/players/${PLAYER}`,
     reply: { status: 204 }
   },
+  {
+    method: "players.connect.start",
+    call: (sv) =>
+      sv.players.connect.start({ gameId: 42, playerId: PLAYER, playerDisplayName: "P1", redirectUri: "https://g.example/c", state: "s".repeat(16) }),
+    http: "POST",
+    url: "/studio/player-connect",
+    body: { gameId: 42, playerId: PLAYER, playerDisplayName: "P1", redirectUri: "https://g.example/c", state: "s".repeat(16) },
+    reply: ok({ authorizeUrl: "https://splattervault.com/connect/x", expiresIn: 600 })
+  },
+  {
+    method: "players.connect.exchange",
+    call: (sv) => sv.players.connect.exchange({ code: "C", redirectUri: "https://g.example/c" }),
+    http: "POST",
+    url: "/studio/player-connect/exchange",
+    body: { code: "C", redirectUri: "https://g.example/c" },
+    reply: ok({ playerId: PLAYER, connected: true, spending: { enabled: true, monthlyLimit: 500, spentThisMonth: 0, remaining: 500 } })
+  },
+  {
+    method: "players.connection",
+    call: (sv) => sv.players.connection(PLAYER, { gameId: 42 }),
+    http: "GET",
+    url: `/studio/players/${PLAYER}/connection?gameId=42`,
+    reply: ok({ playerId: PLAYER, connected: false })
+  },
+  {
+    method: "players.servers.start",
+    call: (sv) => sv.players.servers.start(PLAYER, { gameId: 42, serverSizeId: 7 }),
+    http: "POST",
+    url: `/studio/players/${PLAYER}/servers`,
+    body: { gameId: 42, serverSizeId: 7 },
+    reply: ok({ id: 9, status: "Pending", connection: null })
+  },
+  {
+    method: "players.servers.list",
+    call: (sv) => sv.players.servers.list(PLAYER, { gameId: 42 }),
+    http: "GET",
+    url: `/studio/players/${PLAYER}/servers?gameId=42`,
+    reply: ok([])
+  },
+  {
+    method: "players.servers.stop",
+    call: (sv) => sv.players.servers.stop(PLAYER, 9),
+    http: "POST",
+    url: `/studio/players/${PLAYER}/servers/9/stop`,
+    reply: ok({ id: 9, status: "Not Active" })
+  },
   // ── player data ──
   {
     method: "playerData.resolve",

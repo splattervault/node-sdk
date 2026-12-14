@@ -76,6 +76,16 @@ export const OPERATIONS = {
   "playerAuth.studio.importPlayers": { method: "POST", path: "/player-auth/studio/import", retry: "safe", timeoutMs: IMPORT },
   "playerAuth.studio.erasePlayer": { method: "DELETE", path: "/player-auth/studio/players/{playerId}", retry: "never" },
 
+  // ── Player servers (studio backend): a player's own SplatterVault account pays ───────────────────────────────────
+  // "The link works once": a second send makes another link, so no retry.
+  "playerServers.connect.start": { method: "POST", path: "/studio/player-connect", retry: "never" },
+  // "It works once, within 60 seconds": a resend after an unknown outcome would be refused.
+  "playerServers.connect.exchange": { method: "POST", path: "/studio/player-connect/exchange", retry: "never" },
+  "playerServers.connection": { method: "GET", path: "/studio/players/{playerId}/connection", retry: "safe" },
+  "playerServers.start": { method: "POST", path: "/studio/players/{playerId}/servers", retry: "never", timeoutMs: SLOW },
+  "playerServers.list": { method: "GET", path: "/studio/players/{playerId}/servers", retry: "safe" },
+  "playerServers.stop": { method: "POST", path: "/studio/players/{playerId}/servers/{sessionId}/stop", retry: "never", timeoutMs: SLOW },
+
   // ── Player data (studio backend) ───────────────────────────────────────────────────────────────────────────────
   // "A lookup only: nobody is created."
   "studioData.resolvePlayers": { method: "POST", path: "/studio-data/games/{gameId}/players/resolve", retry: "safe", read: true },

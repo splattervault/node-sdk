@@ -51,6 +51,7 @@ export interface SplatterVaultErrorInit {
   attempts?: number;
   outcomeUnknown?: boolean;
   idempotencyKey?: string | null;
+  buyUrl?: string | null;
   cause?: unknown;
 }
 
@@ -111,6 +112,11 @@ export class SplatterVaultError extends Error {
    * operations. To resolve an unknown outcome, send the same change again with `{ idempotencyKey: err.idempotencyKey }`.
    */
   readonly idempotencyKey: string | null;
+  /**
+   * `insufficient_credits` (402) only: a SplatterVault page where the player buys credits. Send the player there; after
+   * buying they come back to the return address you registered for the game. Null on every other error.
+   */
+  readonly buyUrl: string | null;
 
   constructor(init: SplatterVaultErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -128,6 +134,7 @@ export class SplatterVaultError extends Error {
     this.attempts = init.attempts ?? 0;
     this.outcomeUnknown = init.outcomeUnknown ?? false;
     this.idempotencyKey = init.idempotencyKey ?? null;
+    this.buyUrl = init.buyUrl ?? null;
   }
 
   /** True when {@link SplatterVaultError.code | code} is `code`. */
@@ -166,6 +173,7 @@ export class SplatterVaultError extends Error {
       attempts: this.attempts,
       outcomeUnknown: this.outcomeUnknown,
       idempotencyKey: this.idempotencyKey,
+      buyUrl: this.buyUrl,
       cause: this.cause,
       ...changes
     });
@@ -203,8 +211,9 @@ export function readErrorBody(body: unknown): {
   details: unknown;
   errorName: string | null;
   errors: unknown[] | null;
+  buyUrl: string | null;
 } {
-  const out = { code: null as string | null, message: null as string | null, details: undefined as unknown, errorName: null as string | null, errors: null as unknown[] | null };
+  const out = { code: null as string | null, message: null as string | null, details: undefined as unknown, errorName: null as string | null, errors: null as unknown[] | null, buyUrl: null as string | null };
   if (!isRecord(body)) return out;
   if (body.success === false && typeof body.error === "string" && body.message === undefined) {
     // The API's per-address rate limiter (public routes such as POST /regions/nearest): { success: false, error:
@@ -215,6 +224,7 @@ export function readErrorBody(body: unknown): {
   if (typeof body.error === "string") out.code = body.error;
   if (typeof body.message === "string") out.message = body.message;
   if (body.details !== undefined && body.details !== null) out.details = body.details;
+  if (typeof body.buyUrl === "string" && body.buyUrl !== "") out.buyUrl = body.buyUrl;
   if (out.code === null) {
     if (body.banned === true) {
       // The session and billing routes' platform ban: { banned, type, scopes, reason }.

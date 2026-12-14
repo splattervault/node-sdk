@@ -347,6 +347,7 @@ export class HttpClient {
       requestId: answer.headers.get("x-request-id"),
       errorName: read.errorName,
       errors: read.errors,
+      buyUrl: read.buyUrl,
       body: parsed,
       attempts: attempt
     });

@@ -15,7 +15,7 @@ while it is 0.x, a minor version may change the API.
   exchange within 60 seconds).
 - `buyUrl` (a page where the player buys credits) and `needsCredits` (true when their credits are low) on the
   connection answer, and `SplatterVaultError.buyUrl` on a `402 insufficient_credits` refusal (null on every other
-  error). Until the API description declares the two answer fields, `PlayerConnectionStatus` adds them to the generated type.
+  error).
 - Types `PlayerConnectStartRequest`, `PlayerConnectStarted`, `PlayerConnectExchangeRequest`, `PlayerConnection`,
   `PlayerConnectionStatus`, `PlayerServerSpending`, `PlayerServerStartRequest`, `PlayerServerStarted`,
   `PlayerServerSummary`, `PlayerServerStopped`.

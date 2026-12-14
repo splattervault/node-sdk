@@ -1,4 +1,4 @@
-// Player servers: players.connect / connection / servers, and serverIdentity.getKeys.
+// Player servers: players.connect / connection / servers.
 import { describe, expect, it } from "vitest";
 
 import { OPERATIONS, type PlayerConnectionStatus, SplatterVault, SplatterVaultError } from "../src/index.js";

@@ -348,34 +348,46 @@ client). The player connects once, approves a monthly limit, and your backend th
 
 **Connect flow**
 
-1. Start: your backend makes a link for this player. `state` is a random value (16 to 512 characters) that you make
-   for each link and tie to **this player's own browser session** (a cookie, or your session store).
+1. Start: your backend makes a link for this player. `playerId` must come from **your own authenticated session**
+   (who is signed in to your site), never from the request's query, body or headers: otherwise anyone could connect
+   their account to another player. `state` is a random value (16 to 512 characters) that you make for each link and
+   tie to **this player's own browser session** (a cookie, or your session store).
 2. Send the player's browser to `authorizeUrl` (it works once, for `expiresIn` seconds).
 3. The player approves and comes back to your `redirectUri` (one registered for the game) with `code` and `state`.
-4. **Check that `state` is the one tied to this player's browser session** (and refuse the request when it is not),
-   then exchange the `code` within 60 seconds. A code works once.
+4. **Check that `state` is the one tied to this player's browser session**: refuse the request when the stored state
+   or the returned `state` is missing, or when they differ. Delete the stored state as soon as you read it, whether
+   the exchange then succeeds or is refused. Exchange the `code` within 60 seconds (a code works once), then check
+   that the returned `playerId` is the player you started the link for.
 
 ```ts
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
-// 1. Start: remember `state` against the player's session.
+const REDIRECT_URI = "https://game.example.com/connected";
+
+// 1. Start. `playerId` comes from your authenticated session, never from the request.
+const playerId = req.session.playerId;
 const state = randomBytes(24).toString("base64url");
-session.playerConnectState = state;
+req.session.connect = { state, playerId };
 const { authorizeUrl } = await sv.players.connect.start({
   gameId: 42,
-  playerId, // the player's SplatterVault player id (the `sub` of their player token)
-  playerDisplayName: "Nova",
-  redirectUri: "https://game.example.com/connected",
+  playerId,
+  playerDisplayName: req.session.displayName,
+  redirectUri: REDIRECT_URI,
   state
 });
 // 2. res.redirect(authorizeUrl)
 
 // 3-4. On your /connected route:
-if (req.query.state !== session.playerConnectState) return res.status(400).end();
-const connection = await sv.players.connect.exchange({
-  code: String(req.query.code),
-  redirectUri: "https://game.example.com/connected" // the same one
-});
+const pending = req.session.connect;
+delete req.session.connect; // single use: gone whether the exchange succeeds or is refused
+const returned = typeof req.query.state === "string" ? req.query.state : "";
+const a = Buffer.from(pending?.state ?? "");
+const b = Buffer.from(returned);
+if (!pending || a.length === 0 || a.length !== b.length || !timingSafeEqual(a, b) || typeof req.query.code !== "string") {
+  return res.status(400).end();
+}
+const connection = await sv.players.connect.exchange({ code: req.query.code, redirectUri: REDIRECT_URI });
+if (connection.playerId !== pending.playerId) return res.status(400).end(); // not the player this link was for
 ```
 
 **Start, list, stop**

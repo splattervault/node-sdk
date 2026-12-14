@@ -82,12 +82,7 @@ export type PlayerConnectStarted = Schemas["PlayerConnectStarted"];
 export type PlayerConnectExchangeRequest = Schemas["PlayerConnectExchangeRequest"];
 export type PlayerConnection = Schemas["PlayerConnection"];
 export type PlayerServerSpending = Schemas["PlayerServerSpending"];
-/**
- * Whether a player is connected, their spending this month, and whether a server can start now. `buyUrl` (always
- * present: a page where the player buys credits) and `needsCredits` (true when the player's credits are low) are
- * declared here until the next regenerate from the API description makes them native.
- */
-export type PlayerConnectionStatus = Schemas["PlayerConnectionStatus"] & { buyUrl: string; needsCredits: boolean };
+export type PlayerConnectionStatus = Schemas["PlayerConnectionStatus"];
 export type PlayerServerStartRequest = Schemas["PlayerServerStartRequest"];
 export type PlayerServerStarted = Schemas["PlayerServerStarted"];
 export type PlayerServerSummary = Schemas["PlayerServerSummary"];

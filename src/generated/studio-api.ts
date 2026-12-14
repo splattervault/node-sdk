@@ -1521,7 +1521,7 @@ export interface paths {
         };
         /**
          * Whether a player is connected, their spending this month, and whether a server can start now
-         * @description Caller: an organization API key of the game's organization with Start servers for connected players (org:start_player_servers); anyone else is 403 forbidden. playerId (path) is the player's SplatterVault player id (the `sub` of their player token); gameId is your game's id. Query: `gameId`. canStart is true when the player is connected with spending on, both their monthly limit left and their way to pay cover a few minutes of the game's cheapest size, and SplatterVault has player servers switched on. A player who is not connected answers connected: false (not an error). The player's balance is never told. Refusals answer `{ "error": "<code>", "message": "<sentence>" }` (key on error); every answer is Cache-Control: no-store. It keeps working while SplatterVault has player servers switched off, so you can always stop your servers.
+         * @description Caller: an organization API key of the game's organization with Start servers for connected players (org:start_player_servers); anyone else is 403 forbidden. playerId (path) is the player's SplatterVault player id (the `sub` of their player token); gameId is your game's id. Query: `gameId`. canStart is true when the player is connected with spending on, both their monthly limit left and their way to pay cover a few minutes of the game's cheapest size, and SplatterVault has player servers switched on. A player who is not connected answers connected: false (not an error). The player's balance is never told. buyUrl is the link where the player buys credits for the game, and needsCredits is true when whoever pays cannot cover a few minutes of the cheapest size: show "Get credits" with buyUrl then. Neither tells a balance or who pays. Refusals answer `{ "error": "<code>", "message": "<sentence>" }` (key on error); every answer is Cache-Control: no-store. It keeps working while SplatterVault has player servers switched off, so you can always stop your servers.
          */
         get: operations["playerServers.connection"];
         put?: never;
@@ -2454,6 +2454,10 @@ export interface components {
             spending: components["schemas"]["PlayerServerSpending"];
             /** @description True when the player is connected with spending on, both their monthly limit left and their way to pay cover a few minutes of the game's cheapest size, and SplatterVault has player servers switched on. The balance itself is never told. */
             canStart: boolean;
+            /** @description Where the player buys credits for this game: always the same link. Show it when needsCredits is true; SplatterVault sends the player to the right place to buy. */
+            buyUrl: string;
+            /** @description True when whoever pays for the player's servers cannot cover a few minutes of the game's cheapest size. False when the player is not connected or has spending off. The balance, and who pays, are never told. */
+            needsCredits: boolean;
         };
         /**
          * @example {
@@ -14404,7 +14408,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description { playerId, connected, spending: { enabled, monthlyLimit, spentThisMonth, remaining }, canStart } (credits) */
+            /** @description { playerId, connected, spending: { enabled, monthlyLimit, spentThisMonth, remaining }, canStart, buyUrl, needsCredits } (credits) */
             200: {
                 headers: {
                     /** @description A weak ETag (W/"..."): it changes whenever the answer does. Send it back as If-None-Match, with Cache-Control: max-age=0, for a 304 with no body while nothing changed. */

@@ -1,6 +1,6 @@
 # @splattervault/server
 
-The SplatterVault SDK for your **game backend and game servers** (Node.js 20+, TypeScript types included, no
+The SplatterVault SDK for your **game backend**, which starts and manages game servers (a match room never holds its key; Node.js 20+, TypeScript types included, no
 runtime dependencies).
 
 - **Game servers**: start a dedicated server for a match near its players, or claim a warm one from a pool in
@@ -21,14 +21,23 @@ runtime dependencies).
 This SDK calls the Studio API with an **organization API key** (`sv_org_...`). Anyone who holds that key can act as
 your studio: grant items, read and erase players, start servers billed to you. So:
 
-- Put the key only on your backend and game servers (an environment variable or your secret manager). **Never in a
-  game build, a web page or a mobile app**, never in a repository.
+- Put the key only where nobody but you can read it: your own backend, an always-on server, or your editor and build
+  tools (an environment variable or your secret manager). **Never in a game build, a web page or a mobile app**, never
+  in a repository, and **never on a match room**: a game's environment "secret" values can still be read in several
+  places on match servers today, so a key placed there should be treated as exposed. A match room asks your backend,
+  and your backend uses the key. (The game-server helpers under "On a SplatterVault game server" need no key.)
 - The SDK refuses to start in a browser, a web worker, React Native, Electron or NW.js (anything you ship to players),
   and it never logs or prints the key (not even in `console.log(sv)` or in errors).
 - The key only travels over https to the URL you configured: the SDK refuses a plain-http `baseUrl` except for
   localhost / 127.0.0.1 / [::1] (a local mock), and it **never follows a redirect** (a 3xx is an error with code
   `redirect_not_followed`), so the key is never sent to another address.
-- Give each key only the permissions it needs (console → your organization → API keys), and rotate it if it leaks.
+- Use **one least-privilege key per purpose** (console → your organization → API keys): for example one key that only
+  signs players in, another that only changes the store. Each key can hold just the permissions it needs, and can also
+  be limited to certain games, certain IP addresses, and an expiry date. Rotate a key if it leaks.
+- **Don't name your own key variable `SV_*`.** Container hosts silently drop `SV_*` game variables, and an always-on
+  server reserves `SV_API_KEY` for the platform's own capped key. On your own backend `SV_API_KEY` works (the SDK reads
+  it when you pass no `apiKey`); anywhere a key is set as a game variable on SplatterVault, use another name such as
+  `STUDIO_API_KEY` and pass it with `new SplatterVault({ apiKey: process.env.STUDIO_API_KEY })`.
 
 Game clients do not use this SDK. They sign their player in (Steam, Meta, email, a guest, your own backend…) and call
 the player routes with a short-lived **player token**, using the SDK of their engine:

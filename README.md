@@ -106,8 +106,8 @@ says it is ready (`ready: true`; a game with no ready signal is returned once it
 waits until the session's `connection` has its `host` and `primaryPort` (a game launched with the room port,
 `{{slavePort}}`, learns it once the server has started the room), and `{ requireSecureUrl: true }` until it has its
 `url` (browser games). It rejects with a `SessionWaitError`: `session_ended` (with `sessionStatus` and `stopReason`,
-e.g. `GAME_CRASH`) or `wait_timeout` (`timeoutMs`, default 5 minutes; the message says what was still missing), and
-honours `signal`.
+e.g. `GAME_CRASH`) or `wait_timeout` (`timeoutMs`, default 5 minutes; the message says what was still missing, and a status check that
+fails at the deadline counts as not ready in time, with that failure as `cause`), and honours `signal`.
 
 Send players to `connection.host` and `connection.primaryPort`, not `slaveIp` and `slavePort`: `slavePort` is the room
 port the server gave the session, which only games launched with `{{slavePort}}` or `{{port}}` listen on.

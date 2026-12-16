@@ -128,6 +128,32 @@ describe("sessions.waitUntilReady", () => {
     expect(calls.length).toBeLessThanOrEqual(8);
   });
 
+  it("a read that times out at the deadline still rejects with wait_timeout, not a raw 'within 1 ms' timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // Every read takes 50 ms, so the last read (sent with the few ms left) cannot finish in time.
+    const slow = mockFetch(
+      (req) =>
+        new Promise<Reply>((resolve, reject) => {
+          const t = setTimeout(() => resolve(session({ status: "Active", ready: false })), 50);
+          req.signal?.addEventListener("abort", () => {
+            clearTimeout(t);
+            reject(req.signal?.reason);
+          });
+        })
+    );
+    const err = await settle(client(slow.fetch).sessions.waitUntilReady(7, { timeoutMs: 10_000 }).catch((e: unknown) => e), 25);
+    expect(err).toBeInstanceOf(SessionWaitError);
+    expect(err).toMatchObject({ code: "wait_timeout", sessionStatus: "Active", session: { ready: false } });
+    expect((err as Error).message).toMatch(/was not ready within 10000 ms \(last status: Active/);
+    expect((err as Error).cause).toMatchObject({ code: "timeout" });
+
+    // Nothing ever answered: the message says so instead of a bare status-less timeout.
+    const hang = mockFetch((req) => new Promise<Reply>((_r, reject) => req.signal?.addEventListener("abort", () => reject(req.signal?.reason))));
+    const none = await settle(client(hang.fetch).sessions.waitUntilReady(7, { timeoutMs: 20_000 }).catch((e: unknown) => e), 100);
+    expect(none).toMatchObject({ code: "wait_timeout", sessionStatus: null });
+    expect((none as Error).message).toMatch(/no status read: timeout/);
+  });
+
   it("tolerates two transient read failures in a row, rejects on the third or on a non-transient one", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const busy: Reply = { status: 503, body: { error: "x", message: "m" } };

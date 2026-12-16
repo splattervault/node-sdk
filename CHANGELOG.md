@@ -4,6 +4,17 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [0.8.1] - 2026-12-16
+
+### Fixed
+
+- `sessions.waitUntilReady`: when the wait ran out, its last status check was sent with only the few ms left and
+  failed at once, so the wait threw `timeout: no answer from SplatterVault within 1 ms` (a `SplatterVaultError`) instead
+  of saying the server was not ready in time. A timeout or other transient failure at the deadline now rejects with
+  `SessionWaitError` `wait_timeout`, keeping the last status read (`(last status: Active, …)`, or
+  `(no status read: …)` when none was), with the failed check as `cause`. Code that matched `code === "timeout"` on
+  this path should match `wait_timeout` instead.
+
 ## [0.8.0] - 2026-12-13
 
 ### Added

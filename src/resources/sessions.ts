@@ -266,6 +266,7 @@ export class Sessions {
     let last: ReadySession | null = null;
     let lastMissing: string | null = null;
     let failures = 0;
+    let lateFailure: SplatterVaultError | null = null;
     for (;;) {
       const remaining = giveUpAt - Date.now();
       try {
@@ -284,14 +285,24 @@ export class Sessions {
         if (lastMissing === null) return session;
       } catch (err) {
         if (!(err instanceof SplatterVaultError) || err.code === "aborted") throw err;
-        // A transient failure (after the SDK's own retries) is tolerated a couple of times; anything else is real.
-        if (!err.isTransient || ++failures >= MAX_CONSECUTIVE_POLL_FAILURES || Date.now() >= giveUpAt) throw err;
+        if (!err.isTransient) throw err;
+        // The last read runs with whatever time is left (often a few ms), so a transient failure at the deadline
+        // means "not ready in time", not "SplatterVault is down": report wait_timeout with the last state read.
+        if (Date.now() >= giveUpAt) lateFailure = err;
+        // Before the deadline, a transient failure (after the SDK's own retries) is tolerated a couple of times.
+        else if (++failures >= MAX_CONSECUTIVE_POLL_FAILURES) throw err;
       }
       const left = giveUpAt - Date.now();
       if (left <= 0) {
         const detail = last?.status === "Active" && lastMissing !== null ? `, ${lastMissing}` : "";
-        const state = last ? ` (last status: ${last.status}${detail})` : "";
-        throw new SessionWaitError("wait_timeout", sessionId, last, `session ${sessionId} was not ready within ${timeoutMs} ms${state}`);
+        const state = last ? ` (last status: ${last.status}${detail})` : lateFailure ? ` (no status read: ${lateFailure.message})` : "";
+        throw new SessionWaitError(
+          "wait_timeout",
+          sessionId,
+          last,
+          `session ${sessionId} was not ready within ${timeoutMs} ms${state}`,
+          lateFailure ? { cause: lateFailure } : undefined
+        );
       }
       try {
         await sleep(Math.min(interval, left), signal);

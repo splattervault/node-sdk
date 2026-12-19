@@ -10,6 +10,7 @@ export const SURFACE: Record<string, OperationId> = {
   "sessions.rename": "sessions.renameCredit",
   "sessions.reschedule": "sessions.rescheduleCredit",
   "sessions.cancelSchedule": "sessions.cancelScheduledCredit",
+  "sessions.deletePending": "sessions.deletePending",
   "sessions.subscription.create": "sessions.createSubscription",
   "sessions.subscription.list": "sessions.listSubscription",
   "sessions.subscription.stop": "sessions.stopSubscription",

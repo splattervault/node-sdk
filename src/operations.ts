@@ -46,6 +46,9 @@ export const OPERATIONS = {
     path: "/subscriptions/sessions/{sessionId}/cancel-schedule",
     retry: "never"
   },
+  // "Deletes a session that has not started yet" (Pending or Scheduled, any session type): it removes the server, so
+  // a repeat after an unknown outcome is left to the caller, as for stop.
+  "sessions.deletePending": { method: "DELETE", path: "/subscriptions/sessions/{sessionId}", retry: "never", timeoutMs: SLOW },
   "sessions.listMine": { method: "GET", path: "/game-sessions/my-sessions", retry: "safe" },
   "sessions.get": { method: "GET", path: "/game-sessions/{id}", retry: "safe" },
   "games.getConfigurableArgs": { method: "GET", path: "/game-types/{id}/configurable-args", retry: "safe" },

@@ -81,6 +81,7 @@ describe("which calls are retried", () => {
     };
     expect(await attempts((c) => c.sessions.create({ gameTypeConfigKey: "g" }))).toEqual([1, 1]);
     expect(await attempts((c) => c.sessions.stop(1))).toEqual([1, 1]);
+    expect(await attempts((c) => c.sessions.deletePending(1))).toEqual([1, 1]);
     expect(await attempts((c) => c.sessions.subscription.create({}))).toEqual([1, 1]);
     expect(await attempts((c) => c.sessions.rename(1, "x"))).toEqual([1, 1]);
     expect(await attempts((c) => c.serverPools.claim(1))).toEqual([1, 1]);

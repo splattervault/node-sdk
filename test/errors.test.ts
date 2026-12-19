@@ -48,6 +48,18 @@ describe("error mapping", () => {
     expect(err.message).toBe("BAD_REQUEST (HTTP 400): Insufficient credits");
   });
 
+  it("maps deletePending's 400 for a session that already started: errorName set, operation named, not retried", async () => {
+    const { fetch, calls } = mockFetch({
+      status: 400,
+      body: { name: "BAD_REQUEST", message: "Can only delete pending or scheduled sessions", status: 400 }
+    });
+    const err = (await sv(fetch).sessions.deletePending(4211).catch((e: unknown) => e)) as SplatterVaultError;
+    expect(err).toMatchObject({ status: 400, code: null, errorName: "BAD_REQUEST", operationId: "sessions.deletePending", method: "DELETE" });
+    expect(err.path).toBe("/subscriptions/sessions/4211");
+    expect(err.message).toBe("BAD_REQUEST (HTTP 400): Can only delete pending or scheduled sessions");
+    expect(calls).toHaveLength(1);
+  });
+
   it("maps the session routes' platform ban to code banned", async () => {
     const { fetch } = mockFetch({ status: 403, body: { banned: true, type: "ip", scopes: ["FULL_PLATFORM"], reason: "Banned." } });
     const err = (await sv(fetch).sessions.list().catch((e: unknown) => e)) as SplatterVaultError;
@@ -147,6 +159,17 @@ describe("timeouts and aborts", () => {
     expect(calls[0]!.signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await settled).toMatchObject({ code: "timeout" });
+  });
+
+  it("deletePending is slow like stop: at least 60 s per attempt, and one attempt only", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { fetch, calls } = hangingFetch();
+    const settled = sv(fetch, { timeoutMs: 1000 }).sessions.deletePending(4211).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(calls[0]!.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await settled).toMatchObject({ code: "timeout", attempts: 1, operationId: "sessions.deletePending" });
+    expect(calls).toHaveLength(1);
   });
 
   it("an abort from the caller's signal stops the call (code aborted), and is never retried", async () => {

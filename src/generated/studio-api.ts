@@ -1612,7 +1612,7 @@ export interface paths {
         /**
          * Retired: create a subscription session
          * @deprecated
-         * @description Retired: always answers 400 with errors[0].code subscription_sessions_retired, and starts nothing. Every server now runs on credits, and a plan's monthly credits pay for it: start a credit server instead with POST /credits/sessions (sessions.createCredit, same body). Subscription sessions that already exist can still be listed, stopped, renamed, rescheduled, cancelled and deleted with the other /subscriptions/sessions routes.
+         * @description Retired: always answers 400 with errors[0].code subscription_sessions_retired, and starts nothing. Every server now runs on credits, and a plan's monthly credits pay for it: start a credit server instead with POST /credits/sessions (sessions.createCredit, same body). Subscription sessions that already exist can still be listed, stopped, renamed, rescheduled, cancelled and deleted with the other /subscriptions/sessions routes. Deleting (DELETE /subscriptions/sessions/{sessionId}, sessions.deletePending) also takes a credit session that is still Pending or Scheduled.
          */
         post: operations["sessions.createSubscription"];
         delete?: never;
@@ -1716,6 +1716,26 @@ export interface paths {
          */
         post: operations["sessions.cancelScheduledSubscription"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscriptions/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a session that has not started
+         * @description Deletes a session that has not started yet: status Pending (its server is still starting) or Scheduled. It takes a session of any type, credit sessions included, despite the /subscriptions path. Use it to clean up a session you no longer need before it is Active: stop (sessions.stopCredit, sessions.stopSubscription) refuses a session that is not Active with 400. The session ends Not Active and the time it spent starting is not billed to it. Its server: a server started for this session alone is removed, on some providers in the background after this answers, and a match on a shared container host has its container stopped. A session claimed from a warm pool (serverPools.claim) never removes the pool's server: a container-backed pool server goes back to its pool at once; any other pool server goes back once it reports that this session's launch was refused, normally within a minute, and until then it stays with this session and is metered to the pool's payer as a server in use. A Scheduled session has no server yet: nothing is removed. A Scheduled session can also be cancelled with sessions.cancelScheduledCredit or sessions.cancelScheduledSubscription (the same cancel, for any session type): they take only a Scheduled session, announce it as a session update rather than a deletion, record scheduled_session_cancelled as its server record's reason (this route records deleted_before_start), and do not accept a person it was shared with. Caller: the person who started it; a member of its organization holding org:stop_sessions; for a personal session (no organization), a person it was shared with for editing; an organization API key of its organization holding org:stop_sessions (any session of the organization), or the key that started it holding org:stop_own_sessions. Where RBAC enforcement is on (production), the key that started a session needs org:stop_own_sessions or org:stop_sessions to delete it.
+         */
+        delete: operations["sessions.deletePending"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3410,7 +3430,18 @@ export interface components {
             serverSize?: ({
                 id?: number;
                 friendlyName?: string;
+                /** @description The rate the payer is billed, in credits per minute: for a server an organization pays for, after the organization's discount on this game (listCreditsPerMinute is the rate before it). */
                 creditsPerMinute?: number;
+                /**
+                 * @description The size's rate before the paying organization's discount. Present only when an organization pays for the server.
+                 * @example 0.0223
+                 */
+                listCreditsPerMinute?: number;
+                /**
+                 * @description The paying organization's discount on this game, in percent (0 when it has none). Present only when an organization pays for the server.
+                 * @example 0
+                 */
+                discountPercent?: number;
             } & {
                 [key: string]: unknown;
             }) | null;
@@ -3498,6 +3529,11 @@ export interface components {
             scheduledEndTime?: string | null;
         };
         CancelScheduleAnswer: {
+            message: string;
+            session: components["schemas"]["ServerSession"];
+        };
+        DeleteSessionAnswer: {
+            /** @description A confirmation sentence. */
             message: string;
             session: components["schemas"]["ServerSession"];
         };
@@ -15487,6 +15523,79 @@ export interface operations {
                 };
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "sessions.deletePending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session deleted (Not Active) */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteSessionAnswer"];
+                };
+            };
+            /** @description Can only delete pending or scheduled sessions: the session is no longer Pending or Scheduled. Read it (GET /game-sessions/{id}, sessions.get): Active means it started, so stop it (sessions.stopCredit, or sessions.stopSubscription for a subscription session); Not Active means it already ended (for example an earlier delete whose answer was lost), and there is nothing left to do. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Not signed in, or the credential is not valid */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description This session is not owned by you: the caller is not one of the callers above. A member needs org:stop_sessions on the session's organization (an edit share is not enough for an organization's session); an organization API key needs org:stop_sessions, or org:stop_own_sessions for a session it started itself, and is refused for another organization's session. A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description Game session not found: no session has this id. */
             404: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];

@@ -24,6 +24,7 @@ export type StopCreditSessionAnswer = Schemas["StopCreditSessionAnswer"];
 export type RenameSessionRequest = Schemas["RenameSessionRequest"];
 export type RescheduleSessionRequest = Schemas["RescheduleSessionRequest"];
 export type CancelScheduleAnswer = Schemas["CancelScheduleAnswer"];
+export type DeleteSessionAnswer = Schemas["DeleteSessionAnswer"];
 export type LaunchArgument = Schemas["LaunchArgument"];
 export type PoolClaimRequest = Schemas["PoolClaimRequest"];
 export type PoolClaimAnswer = Schemas["PoolClaimAnswer"];

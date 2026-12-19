@@ -4,8 +4,9 @@
 //   node tools/sdk-mock/server.mjs --port 8787 &
 //   SV_MOCK_URL=http://127.0.0.1:8787/rest npm test
 //
-// The mock serves the player-facing routes, the JWKS and the public region areas; it does not serve the
-// organization-key routes (they answer 404 not_found), so those are used here for the transport: retries,
+// The mock serves the player-facing routes, the JWKS, the region routes and the game-server session routes a
+// matchmaker uses (create, list, get, stop, delete while pending); it does not serve the other organization-key routes
+// (store, studio data, billing: they answer 404 not_found), so those are used here for the transport: retries,
 // Idempotency-Key, timeouts, faults, error shape.
 import { beforeEach, describe, expect, it } from "vitest";
 

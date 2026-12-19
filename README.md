@@ -96,6 +96,22 @@ async function serverForMatch(match: { id: string; playerIps: string[]; ticket: 
 const { totalCost } = await sv.sessions.stop(sessionId); // credits billed for this session
 ```
 
+If the match falls apart while its server is still starting (status `Pending`) or before a scheduled one starts
+(`Scheduled`), delete it instead: `stop` refuses a session that is not Active (400 "Can only stop active sessions").
+
+```ts
+// A session that has not started yet (Pending or Scheduled), credit or subscription: it ends Not Active and
+// SplatterVault releases its server (nothing ran for a Scheduled session).
+const { session: deleted } = await sv.sessions.deletePending(sessionId);
+```
+
+For a Scheduled session, `sv.sessions.cancelSchedule(sessionId)` (or `sv.sessions.subscription.cancelSchedule`) is the
+alternative. `deletePending` refuses with 400 ("Can only delete pending or scheduled sessions") once the session is no
+longer Pending or Scheduled: read it with `sv.sessions.get(sessionId)`. Active: stop it instead. Not Active: it already
+ended (for example an earlier delete whose answer was lost). An organization key needs Stop own sessions
+(`org:stop_own_sessions`, its own sessions) or Stop sessions (`org:stop_sessions`). Like `stop`, it is never sent again
+by the SDK.
+
 Hand the players the address and **your own** ticket (your backend made it; SplatterVault never sees players'
 tickets unless you pass one as above). Instead of a launch argument, your game server may also fetch the match from
 your backend itself, keyed by the session's join code (`CODE`, see "On a SplatterVault game server").
@@ -529,7 +545,7 @@ The SDK sends a request again by itself only when that is **safe**, and only aft
 
 | Retried after any transient failure | Retried only after 408, 429, 503 | Not retried (a repeat could act twice) |
 |---|---|---|
-| Every read (GET) | Player-data writes whose every op has `ifVersion` (see "When the answer is lost") | Creating, stopping, renaming, rescheduling or cancelling a session |
+| Every read (GET) | Player-data writes whose every op has `ifVersion` (see "When the answer is lost") | Creating, stopping, deleting, renaming, rescheduling or cancelling a session |
 | Store changes (same `Idempotency-Key` and body each time) | | Claiming a pool server |
 | Lookups (`playerData.resolve`, `playerData.getMany`, `regions.nearest`) and `playerData.clear` | | Player-data writes without `ifVersion` (e.g. `inc`) |
 | Imports (the same rows again change nothing) | | Studio sign-in, erasing a player, the Meta purchase check |
@@ -540,8 +556,8 @@ A resent store change that meets `409 idempotency_conflict` can only be meeting 
 - Up to `maxRetries` retries (default 2, at most 20), with exponential backoff and jitter (0.5 s, 1 s, … up to 8 s).
 - A `Retry-After` is always honoured, never shortened. One longer than `retry.maxRetryAfterMs` (default 10 s) is not
   waited out: the error is thrown with `retryAfter` set, for you to schedule.
-- `timeoutMs` (default 30 s, 1 ms to 2147483647 ms) bounds each attempt, answer included. Creating or claiming servers
-  gets at least 60 s, imports at least 120 s.
+- `timeoutMs` (default 30 s, 1 ms to 2147483647 ms) bounds each attempt, answer included. Creating, claiming, stopping
+  or deleting servers gets at least 60 s, imports at least 120 s.
 - Numeric options are checked when you set them: NaN, Infinity or out-of-range values throw a `RangeError`.
 - Every method takes options last: `{ signal, timeoutMs, maxRetries, headers }` (and `idempotencyKey` for store
   changes). An aborted `signal` ends the call at once, also during a wait, with code `aborted`.
@@ -609,7 +625,7 @@ a `RangeError` unless the count is a whole number from 0 to 100000, and never th
 
 | Namespace | Methods |
 |---|---|
-| `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `rename`, `reschedule`, `cancelSchedule` |
+| `sv.sessions` | `create`, `list`, `get`, `waitUntilReady`, `listMine`, `stop`, `deletePending`, `rename`, `reschedule`, `cancelSchedule` |
 | `sv.sessions.subscription` | `create`, `list`, `stop`, `rename`, `reschedule`, `cancelSchedule` (subscription-billed) |
 | `sv.serverPools` | `claim`, `list` |
 | `sv.regions` | `nearest`, `areas`, `playerAreas`, `playerArea`, `readyTimes` |

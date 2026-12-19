@@ -5,6 +5,7 @@ import { intInRange, MAX_TIMER_MS } from "../core/validate.js";
 import type {
   CancelScheduleAnswer,
   CreateCreditSessionRequest,
+  DeleteSessionAnswer,
   GetSessionQuery,
   LaunchArgument,
   ListMySessionsQuery,
@@ -359,6 +360,25 @@ export class Sessions {
    */
   cancelSchedule(sessionId: SessionId, options?: RequestOptions): Promise<CancelScheduleAnswer> {
     return this.http.call("sessions.cancelScheduledCredit", { path: { sessionId }, options });
+  }
+
+  /**
+   * Deletes a session that has not started yet: status Pending (its server is still starting) or Scheduled, of any
+   * type (credit or subscription). Use it to clean up a session you no longer need before it is Active: {@link stop}
+   * refuses a session that is not Active with 400 ("Can only stop active sessions"). The session ends Not Active and
+   * SplatterVault releases its server; nothing ran for a Scheduled session. For a Scheduled one, {@link cancelSchedule}
+   * (or `sv.sessions.subscription.cancelSchedule`) is the alternative. Answers a confirmation `message` and the
+   * `session`.
+   *
+   * Refuses with 400 ("Can only delete pending or scheduled sessions") when the session is no longer Pending or
+   * Scheduled: read it ({@link get}) to see why. Active: stop it instead. Not Active: it already ended (for example an
+   * earlier delete whose answer was lost). 403 when the caller may not stop it (an organization key needs Stop own
+   * sessions, `org:stop_own_sessions`, for its own sessions, or Stop sessions, `org:stop_sessions`) and 404 for an
+   * unknown id. Never retried by the SDK (a repeat after an unknown outcome is left to you, as for {@link stop}).
+   * @see DELETE /subscriptions/sessions/{sessionId} (`sessions.deletePending`)
+   */
+  deletePending(sessionId: SessionId, options?: RequestOptions): Promise<DeleteSessionAnswer> {
+    return this.http.call("sessions.deletePending", { path: { sessionId }, options });
   }
 }
 

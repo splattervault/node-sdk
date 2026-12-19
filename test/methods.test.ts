@@ -95,6 +95,13 @@ const CASES: Case[] = [
     reply: ok({ message: "Scheduled session canceled", session })
   },
   {
+    method: "sessions.deletePending",
+    call: (sv) => sv.sessions.deletePending(4211),
+    http: "DELETE",
+    url: "/subscriptions/sessions/4211",
+    reply: ok({ message: "Session deleted and droplet destroyed", session: { ...session, status: "Not Active" } })
+  },
+  {
     method: "sessions.subscription.create",
     call: (sv) => sv.sessions.subscription.create({ gameTypeConfigKey: "my-game" }),
     http: "POST",

@@ -4,6 +4,26 @@ All notable changes to `@splattervault/server` are listed here. The format follo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [semantic versioning](https://semver.org/);
 while it is 0.x, a minor version may change the API.
 
+## [Unreleased]
+
+### Added
+
+- `sv.sessions.deletePending(sessionId)` (`DELETE /subscriptions/sessions/{sessionId}`, `sessions.deletePending`):
+  deletes a session that has not started yet, status Pending or Scheduled, of any type (credit sessions included). Use
+  it to clean up a session you no longer need before it is Active, since `stop` refuses one that is not Active with
+  400 "Can only stop active sessions". The session ends Not Active and SplatterVault releases its server; nothing ran
+  for a Scheduled session (`sv.sessions.cancelSchedule` is the alternative for one). Answers `DeleteSessionAnswer`
+  (`message`, `session`); refuses with 400 "Can only delete pending or scheduled sessions" (read the session: Active,
+  stop it; Not Active, it already ended, for example an earlier delete whose answer was lost), 403 and 404. An
+  organization key needs Stop own sessions (`org:stop_own_sessions`, its own sessions) or Stop sessions
+  (`org:stop_sessions`). Never retried by the SDK, like `stop`.
+- Type `DeleteSessionAnswer`.
+
+### Changed
+
+- Regenerated from the current studio spec: `ServerSession.serverSize` gains `listCreditsPerMinute` and
+  `discountPercent` (an organization's discount on a game).
+
 ## [0.8.1] - 2026-12-16
 
 ### Fixed

@@ -6,6 +6,8 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
 ### Added
 
 - `sv.sessions.deletePending(sessionId)` (`DELETE /subscriptions/sessions/{sessionId}`, `sessions.deletePending`):

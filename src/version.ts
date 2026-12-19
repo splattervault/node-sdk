@@ -1,2 +1,2 @@
 /** This package's version (kept equal to package.json's by a test). */
-export const SDK_VERSION = "0.8.1";
+export const SDK_VERSION = "0.9.0";

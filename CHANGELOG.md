@@ -6,6 +6,8 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
 ### Added
 
 - `regions.playerAreas` and `regions.playerArea`: each row (`PlayerArea`) gains `vpn: boolean`, true when the address

@@ -157,10 +157,20 @@ the SDK sends your API key, and without one it sends none (a public route, 120 r
 you start a match. Send 1 to 100 public addresses and, optionally, 1 to 8 area ids to choose among (left out: every
 area, `latam` only while SplatterVault has one of its cities switched on); each placed player gets the nearest of them.
 Their order only breaks exact ties and sets the default for players who can't be placed.
-The answer has one row per address, in the order you sent them: `ip`, `located`, `area`, `region` and `countryCode`.
-`region` is the area's nearest DigitalOcean region; only in `latam`, which has none, is it a Vultr city.
+The answer has one row per address, in the order you sent them: `ip`, `located`, `area`, `region`, `countryCode` and
+`vpn`. `region` is the area's nearest DigitalOcean region; only in `latam`, which has none, is it a Vultr city.
 An address that cannot be placed gets `located: false`, the first area you listed (`us-east` when you list none), and
 a null `region` and `countryCode`. `sv.regions.playerArea(ip, { areas })` does it for one address.
+
+`vpn` is true when the address belongs to a network on SplatterVault's list of VPN providers, hosting and cloud
+networks and some Tor networks. It is a hint, not proof: some home and business connections on those networks answer
+true; false only means the network is not on the list or the address cannot be checked (a private address, for one);
+and the list may change. Do not block or kick a player on it alone. It is reported on its own, whatever `located` says.
+A player on a VPN is placed by the VPN's exit, so their area may not be where they are: you might ask them to pick an
+area, or queue them by their match's other players. Send each player's own address, never a proxy's, relay's or load
+balancer's: those answer true, in the proxy's area. The type declares
+`vpn: boolean`, but an API from before the field was added leaves it out, so at runtime it is then `undefined`; treat
+anything but `true` as not on a VPN.
 
 ```ts
 const { players } = await sv.regions.playerAreas(tickets.map((t) => t.ip), { areas: ["us-east", "europe"] });

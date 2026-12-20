@@ -138,12 +138,22 @@ describe.skipIf(!MOCK)("against the mock API", () => {
     it("accepts latam, alone or with the other areas, and lists it by default (its cities are on in the mock)", async () => {
       const only = await sv().regions.playerAreas(["203.0.113.10", "10.0.0.1"], { areas: ["latam"] });
       expect(only.players).toEqual([
-        { ip: "203.0.113.10", located: true, area: "latam", region: "VSAO", countryCode: "US" },
-        { ip: "10.0.0.1", located: false, area: "latam", region: null, countryCode: null }
+        { ip: "203.0.113.10", located: true, area: "latam", region: "VSAO", countryCode: "US", vpn: false },
+        { ip: "10.0.0.1", located: false, area: "latam", region: null, countryCode: null, vpn: false }
       ]);
       const all = ["us-east", "us-central", "us-west", "europe", "southeast-asia", "south-asia", "oceania", "latam"];
       await expect(sv().regions.playerAreas(["198.51.100.4"], { areas: all })).resolves.toMatchObject({ players: [{ area: "europe" }] });
       await expect(sv().regions.playerAreas(["203.0.113.10"])).resolves.toMatchObject({ players: [{ area: "us-east", region: "NYC3" }] });
+    });
+
+    it("reports vpn on its own: the mock flags 203.0.113.200 to 203.0.113.254, still placed", async () => {
+      const { players } = await sv().regions.playerAreas(["203.0.113.200", "203.0.113.199", "198.51.100.4"], { areas: ["us-east", "europe"] });
+      expect(players).toEqual([
+        { ip: "203.0.113.200", located: true, area: "us-east", region: "NYC3", countryCode: "US", vpn: true },
+        { ip: "203.0.113.199", located: true, area: "us-east", region: "NYC3", countryCode: "US", vpn: false },
+        { ip: "198.51.100.4", located: true, area: "europe", region: "FRA1", countryCode: "DE", vpn: false }
+      ]);
+      await expect(sv().regions.playerArea("203.0.113.254")).resolves.toMatchObject({ located: true, vpn: true });
     });
   });
 

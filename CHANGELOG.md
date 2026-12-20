@@ -6,6 +6,22 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `regions.playerAreas` and `regions.playerArea`: each row (`PlayerArea`) gains `vpn: boolean`, true when the address
+  belongs to a network on SplatterVault's list of VPN providers, hosting and cloud networks and some Tor networks. It is
+  a hint, not proof: some home and business connections on those networks answer true, false only means the network is
+  not on the list or the address cannot be checked, and the list may change; do not block or kick a player on it alone.
+  It is reported on its own, whatever `located` says; a player on a VPN is placed by the VPN's exit, so their area may
+  not be where they are. Send each player's own address, never a proxy's, relay's or load balancer's. An API from
+  before the field was added leaves it out (`undefined` at runtime, despite the type): treat anything but `true` as
+  false. The SDK mock answers `vpn: true` for 203.0.113.200 to 203.0.113.254 (still placed).
+
+### Changed
+
+- Regenerated from the current studio spec (`PlayerArea.vpn`), which also brings the generated doc comments of
+  `sessions.deletePending` and `ServerSession.serverSize.creditsPerMinute` up to the spec synced after 0.9.0.
+
 ## [0.9.0] - 2026-12-19
 
 ### Added

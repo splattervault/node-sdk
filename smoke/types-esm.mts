@@ -45,6 +45,8 @@ export async function queueByArea(): Promise<string | null> {
   const { players } = await sv.regions.playerAreas(["198.51.100.23"], { areas: ["us-east"] });
   const one = await sv.regions.playerArea("198.51.100.23");
   const region: string | null | undefined = players[0]?.region ?? one.region;
+  const vpn: boolean = one.vpn;
+  void vpn;
   return region ?? null;
 }
 export function tlsServer(): () => void {

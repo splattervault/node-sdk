@@ -35,7 +35,7 @@ export type NearestRegionsAnswer = Schemas["NearestRegionsAnswer"];
 export type NearestRegion = NearestRegionsAnswer["regions"][number];
 export type PlayerAreasRequest = Schemas["PlayerAreasRequest"];
 export type PlayerAreasAnswer = Schemas["PlayerAreasAnswer"];
-/** One player of `regions.playerAreas()`: `ip`, `located`, `area`, `region` and `countryCode` (the last two null when unplaced). */
+/** One player of `regions.playerAreas()`: `ip`, `located`, `area`, `region`, `countryCode` (`region` and `countryCode` null when unplaced) and `vpn` (a hint, not proof: the network is on SplatterVault's VPN, hosting/cloud and some-Tor list; never block on it alone). */
 export type PlayerArea = PlayerAreasAnswer["players"][number];
 export type ReadyTimesAnswer = Schemas["ReadyTimesAnswer"];
 /** One region of `regions.readyTimes()`: medians (null without enough data), `serverWaitingNow`, and `estimatedSeconds` + `estimated: true` for a region still without enough data. */

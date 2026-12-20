@@ -58,14 +58,20 @@ export class Regions {
 
   /**
    * Places players in the areas (`us-east`, `europe`, ...) by GeoIP, to queue them by area before you start a match.
-   * Send the players' public addresses as your backend sees them (IPv4 or IPv6, 1 to 100; used to place, never
+   * Send each player's own public address, never a proxy's (IPv4 or IPv6, 1 to 100; used to place, never
    * stored). `options.areas`: the areas (1 to 8 ids, see `areas()`) to choose among; leave it out to choose among all
    * of them (`latam` only while SplatterVault has one of its cities switched on). Each placed player gets the nearest of
    * them. Their order only breaks exact ties and sets the default for players who can't be placed. The answer has one
-   * row per address, in the order you sent them: `ip`, `located`, `area`, `region` and `countryCode`. `region` is the
-   * area's nearest DigitalOcean region; only in `latam`, which has none, is it a Vultr city (`VSAO`, `VMEX` or `VSCL`).
-   * An address that cannot be placed comes back with `located: false`, the first area you listed (`us-east` when you
-   * list none), and a null `region` and `countryCode`.
+   * row per address, in the order you sent them: `ip`, `located`, `area`, `region`, `countryCode` and `vpn`. `region` is
+   * the area's nearest DigitalOcean region; only in `latam`, which has none, is it a Vultr city (`VSAO`, `VMEX` or
+   * `VSCL`). An address that cannot be placed comes back with `located: false`, the first area you listed (`us-east`
+   * when you list none), and a null `region` and `countryCode`. `vpn` is true when the address belongs to a network on
+   * SplatterVault's list of VPN providers, hosting and cloud networks and some Tor networks. It is a hint, not proof:
+   * some home and business connections on those networks answer true; false only means the network is not on the list
+   * or the address cannot be checked (a private address, for one); and the list may change. Do not block or kick a
+   * player on it alone. It is reported on its own, whatever `located` says. A player on a VPN is placed by the VPN's
+   * exit, so their area may not be where they are. Send each player's own address, never a proxy's, relay's or load
+   * balancer's: those answer true, in the proxy's area.
    *
    * Needs your API key (the SDK sends it). Rate limited to 500 requests a minute per caller (your key's organization,
    * or your account), from any address. One call per player caps a matchmaker at about 8 lookups a second, so batch up
@@ -98,7 +104,7 @@ export class Regions {
   }
 
   /**
-   * `playerAreas()` for one address: that player's row (`ip`, `located`, `area`, `region`, `countryCode`). The same
+   * `playerAreas()` for one address: that player's row (`ip`, `located`, `area`, `region`, `countryCode`, `vpn`). The same
    * limit of 500 requests a minute per caller applies: one call per player caps a matchmaker at about 8 lookups a
    * second, so batch up to 100 addresses with `playerAreas()`.
    *

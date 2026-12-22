@@ -8,6 +8,8 @@
 // matchmaker uses (create, list, get, stop, delete while pending); it does not serve the other organization-key routes
 // (store, studio data, billing: they answer 404 not_found), so those are used here for the transport: retries,
 // Idempotency-Key, timeouts, faults, error shape.
+import { generateKeyPairSync } from "node:crypto";
+
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createPlayerTokenVerifier, type PlayerSignInMethod, PlayerTokenError, SplatterVault, SplatterVaultError, verifyPlayerToken } from "../src/index.js";
@@ -45,6 +47,22 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 const sv = (extra: Partial<ConstructorParameters<typeof SplatterVault>[0]> = {}) =>
   new SplatterVault({ apiKey: "sv_org_mock_key", baseUrl: REST, retry: { baseDelayMs: 20, maxDelayMs: 40 }, ...extra });
+
+// A real Ed25519 public key, base64url (what a browser player's device key looks like).
+const DEVICE_KEY = (generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }) as { x: string }).x;
+
+/** A session of the mock's game that is Active (created, then polled until the mock moves it on). */
+async function activeMockSession(client: SplatterVault): Promise<{ id: number }> {
+  const created = await client.sessions.create({ gameTypeConfigKey: GAME_KEY });
+  for (let i = 0; i < 5; i++) {
+    const s = await client.sessions.get(created.id);
+    if (s.status === "Active") return s;
+  }
+  throw new Error("the mock session never became Active");
+}
+
+interface MockVoiceParticipant { participantId: string; externalId: string; team: string | null; mutedScopes: string[]; kicked: boolean; revoked: boolean; ver: number }
+const mockVoiceState = async (sessionId: number) => (await control("GET", `voice/sessions/${sessionId}`)) as { participants: MockVoiceParticipant[] };
 
 describe.skipIf(!MOCK)("against the mock API", () => {
   beforeEach(async () => {
@@ -235,6 +253,47 @@ describe.skipIf(!MOCK)("against the mock API", () => {
         .catch((e: unknown) => e)) as SplatterVaultError;
       expect(err).toMatchObject({ status: 409, code: "version_conflict", attempts: 1 });
       expect(err.message).toBe("version_conflict (HTTP 409): The data changed.");
+    });
+  });
+  describe("voice (studio backend)", () => {
+    it("voice: grant, mute survives a re-grant, team move and clear, batch with a failed op, kick, then the grant is gone", async () => {
+      const client = sv();
+      const session = await activeMockSession(client);
+      const g = await client.voice.grant(77, session.id, {
+        players: [
+          { externalId: "p1", displayName: "One", platform: "web", devicePublicKey: DEVICE_KEY },
+          { externalId: "s1", displayName: "Spec", spectator: true }
+        ]
+      });
+      const [p1, s1] = g.grants as [(typeof g.grants)[number], (typeof g.grants)[number]];
+      expect(p1.ok && s1.ok && s1.spectator).toBe(true);
+      if (!p1.ok || !s1.ok) throw new Error("grants refused");
+      const pid = p1.participantId;
+      expect(await client.voice.mute(77, session.id, pid, { scopes: ["team"] })).toEqual({ participantId: pid, mutedScopes: ["team"] });
+      await client.voice.grant(77, session.id, { players: [{ externalId: "p1", displayName: "One" }] });
+      expect((await mockVoiceState(session.id)).participants.find((p) => p.externalId === "p1")?.mutedScopes).toEqual(["team"]);
+      expect((await client.voice.update(77, session.id, pid, { team: "blue" })).team).toBe("blue");
+      expect((await client.voice.update(77, session.id, pid, { team: null })).team).toBeNull();
+      await expect(client.voice.update(77, session.id, s1.participantId, { team: "red" })).rejects.toMatchObject({ code: "invalid_team" });
+      const b = await client.voice.batch(77, session.id, [{ participantId: pid, op: "kick", reason: "afk" }, { participantId: "0000000000000000", op: "mute" }]);
+      expect(b.results.map((r) => r.ok)).toEqual([true, false]);
+      // As the API: the kicked grant is revoked (kick, update and revoke find none), while a mute still reaches the player's state.
+      await expect(client.voice.kick(77, session.id, pid)).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
+      await expect(client.voice.update(77, session.id, pid, { team: "red" })).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
+      await expect(client.voice.revoke(77, session.id, pid)).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
+      await expect(client.voice.mute(77, session.id, "0000000000000000")).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
+      expect((await mockVoiceState(session.id)).participants.find((p) => p.externalId === "p1")).toMatchObject({ kicked: true, revoked: true });
+      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "x", displayName: "X", team: "spectators" }] }))
+        .resolves.toMatchObject({ grants: [{ ok: false, error: "invalid_team" }] });
+    });
+
+    it("refuses another organization, an unknown session and an ended session as the API does", async () => {
+      const client = sv();
+      const session = await activeMockSession(client);
+      await expect(client.voice.grant(78, session.id, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 403, code: "not_game_owner" });
+      await expect(client.voice.grant(77, 999999, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 404, code: "session_not_found" });
+      await client.sessions.stop(session.id);
+      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 409, code: "session_not_live" });
     });
   });
 });

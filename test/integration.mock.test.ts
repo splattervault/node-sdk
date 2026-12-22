@@ -290,7 +290,22 @@ describe.skipIf(!MOCK)("against the mock API", () => {
     it("refuses another organization, an unknown session and an ended session as the API does", async () => {
       const client = sv();
       const session = await activeMockSession(client);
-      await expect(client.voice.grant(78, session.id, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 403, code: "not_game_owner" });
+      // requireOrg runs first: another organization is a 403 with no code, even for an unknown session or a revoke.
+      for (const call of [
+        () => client.voice.grant(78, session.id, { players: [{ externalId: "p", displayName: "P" }] }),
+        () => client.voice.grant(78, 999999, { players: [{ externalId: "p", displayName: "P" }] }),
+        () => client.voice.revoke(78, session.id, "0000000000000000")
+      ]) {
+        const err = (await call().catch((e: unknown) => e)) as SplatterVaultError;
+        expect(err).toMatchObject({ status: 403 });
+        expect(err.code).not.toBe("not_game_owner");
+        expect(err.message).toContain("Organization API key cannot access a different organization");
+      }
+      // Scopes that leave no channel: refused per player.
+      await expect(client.voice.grant(77, session.id, { scopes: ["proximity"], players: [{ externalId: "np", displayName: "NP" }] }))
+        .resolves.toMatchObject({ grants: [{ ok: false, error: "no_voice_channels" }] });
+      await expect(client.voice.grant(77, session.id, { scopes: ["team"], players: [{ externalId: "nt", displayName: "NT" }] }))
+        .resolves.toMatchObject({ grants: [{ ok: false, error: "no_voice_channels" }] });
       await expect(client.voice.grant(77, 999999, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 404, code: "session_not_found" });
       await client.sessions.stop(session.id);
       await expect(client.voice.grant(77, session.id, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 409, code: "session_not_live" });

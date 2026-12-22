@@ -23,7 +23,7 @@ const spec = JSON.parse(readFileSync(new URL("../openapi/studio-api.json", impor
 };
 
 /** The tags of the routes a studio backend or game server calls (the player-token routes belong to game clients). */
-const SERVER_TAGS = ["Regions", "Game-server sessions", "Billing", "Player sign-in (studio backend)", "Player data (studio backend)", "Store (studio backend)", "Player servers (studio backend)"];
+const SERVER_TAGS = ["Regions", "Game-server sessions", "Billing", "Player sign-in (studio backend)", "Player data (studio backend)", "Store (studio backend)", "Player servers (studio backend)", "Voice (studio backend)"];
 
 const specOps = Object.entries(spec.paths).flatMap(([path, item]) =>
   Object.entries(item)
@@ -118,7 +118,7 @@ describe("contract with openapi/studio-api.json", () => {
       .filter(([, op]) => op.retry === "safe" && op.method !== "GET")
       .map(([id]) => id)
       .sort();
-    // Each one is quoted in src/operations.ts: lookups, imports ("the same rows again change nothing"), clearing data.
+    // Each one is quoted in src/operations.ts: lookups, voice mute/unmute/update (setting a state, so repeating it changes nothing), imports ("the same rows again change nothing"), clearing data.
     expect(safeWrites).toEqual([
       "playerAuth.studio.importPlayers",
       "regions.nearest",
@@ -128,7 +128,10 @@ describe("contract with openapi/studio-api.json", () => {
       "studioData.clearPlayerData",
       "studioData.getPlayersData",
       "studioData.importData",
-      "studioData.resolvePlayers"
+      "studioData.resolvePlayers",
+      "voice.mute",
+      "voice.unmute",
+      "voice.updateParticipant"
     ]);
     for (const [id, op] of Object.entries(OPERATIONS)) if (op.method === "GET") expect({ id, retry: op.retry }).toEqual({ id, retry: "safe" });
   });

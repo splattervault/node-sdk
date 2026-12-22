@@ -8,6 +8,7 @@ import { Players } from "./resources/players.js";
 import { Regions } from "./resources/regions.js";
 import { Games, ServerPools, Sessions } from "./resources/sessions.js";
 import { Store } from "./resources/store.js";
+import { Voice } from "./resources/voice.js";
 import { SDK_VERSION } from "./version.js";
 
 export interface SplatterVaultOptions {
@@ -94,6 +95,8 @@ export class SplatterVault {
   readonly playerData: PlayerData;
   /** The store: catalog, holdings, grants, consumes, purchases, reversals, imports. */
   readonly store: Store;
+  /** Voice chat from your backend: grant keys for a session's players, then mute, move, kick or revoke them live. */
+  readonly voice: Voice;
 
   readonly #http: HttpClient;
   readonly #insecureHttp: boolean;
@@ -143,6 +146,7 @@ export class SplatterVault {
     this.players = new Players(this.#http);
     this.playerData = new PlayerData(this.#http);
     this.store = new Store(this.#http);
+    this.voice = new Voice(this.#http);
   }
 
   /** The API base URL this client calls. */

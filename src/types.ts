@@ -89,6 +89,28 @@ export type PlayerServerStarted = Schemas["PlayerServerStarted"];
 export type PlayerServerSummary = Schemas["PlayerServerSummary"];
 export type PlayerServerStopped = Schemas["PlayerServerStopped"];
 
+// ── Voice (studio backend) ─────────────────────────────────────────────────────────────────────────────────────────
+export type VoiceChannelRight = Schemas["VoiceChannelRight"];
+export type VoiceGrantPlayer = Schemas["VoiceGrantPlayer"];
+export type VoiceGrantRequest = Schemas["VoiceGrantRequest"];
+export type VoiceGrantResult = Schemas["VoiceGrantResult"];
+export type VoiceGrantResponse = Schemas["VoiceGrantResponse"];
+export type VoiceRevokeResult = Schemas["VoiceRevokeResult"];
+export type VoiceMuteRequest = Schemas["VoiceMuteRequest"];
+export type VoiceMuteResult = Schemas["VoiceMuteResult"];
+export type VoiceKickRequest = Schemas["VoiceKickRequest"];
+export type VoiceKickResult = Schemas["VoiceKickResult"];
+export type VoiceParticipantUpdate = Schemas["VoiceParticipantUpdate"];
+export type VoiceParticipantUpdated = Schemas["VoiceParticipantUpdated"];
+export type VoiceBatchOp = Schemas["VoiceBatchOp"];
+export type VoiceBatchRequest = Schemas["VoiceBatchRequest"];
+/** The published name of `voice.batch`'s 200 body (see also {@link VoiceBatchAnswer}). */
+export type VoiceBatchResult = Schemas["VoiceBatchResult"];
+/** The answer of `sv.voice.batch()`: one entry per op, in the order sent; a refused op does not throw. */
+export type VoiceBatchAnswer = operations["voice.batch"]["responses"][200]["content"]["application/json"];
+/** One entry of `VoiceBatchAnswer.results`: `{ ok: true, result }` or `{ ok: false, error: { code, message } }`. */
+export type VoiceBatchOutcome = VoiceBatchAnswer["results"][number];
+
 // ── Player data (studio backend) ───────────────────────────────────────────────────────────────────────────────────
 export type PlayerRef = Schemas["PlayerRef"];
 export type ResolvePlayersRequest = Schemas["ResolvePlayersRequest"];

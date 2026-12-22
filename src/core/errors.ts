@@ -65,7 +65,7 @@ export interface SplatterVaultErrorInit {
  * Two answer shapes are read:
  * - the studio routes' `{ "error", "message", "details"? }` (player sign-in, player data, the store);
  * - the game-server session and billing routes' `{ "name", "message", "status", "errors" }`, which has no code:
- *   `code` is null and {@link SplatterVaultError.errorName | errorName} holds `name` (such as `BAD_REQUEST`).
+ *   `code` is null (except the voice routes, which name a refusal in `errors[0].code`: `code` takes it) and {@link SplatterVaultError.errorName | errorName} holds `name` (such as `BAD_REQUEST`).
  *   Their platform-ban answer `{ "banned": true, ... }` is read as code `banned`.
  *
  * `status` 0 means no HTTP answer: the code is then `network_error`, `timeout` or `aborted`.
@@ -233,7 +233,12 @@ export function readErrorBody(body: unknown): {
       out.details = { type: body.type, scopes: body.scopes };
     } else {
       if (typeof body.name === "string") out.errorName = body.name;
-      if (Array.isArray(body.errors)) out.errors = body.errors;
+      if (Array.isArray(body.errors)) {
+        out.errors = body.errors;
+        // The voice routes name a refusal in errors[0].code (the platform error body).
+        const first: unknown = body.errors[0];
+        if (isRecord(first) && typeof first.code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(first.code)) out.code = first.code;
+      }
     }
   }
   return out;

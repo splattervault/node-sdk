@@ -66,7 +66,15 @@ export const SURFACE: Record<string, OperationId> = {
   "store.reverse": "store.studio.reverse",
   "store.syncMetaPurchases": "store.studio.syncMetaPurchases",
   "store.importCatalog": "store.studio.importCatalog",
-  "store.importHoldings": "store.studio.importHoldings"
+  "store.importHoldings": "store.studio.importHoldings",
+
+  "voice.grant": "voice.grant",
+  "voice.revoke": "voice.revoke",
+  "voice.mute": "voice.mute",
+  "voice.unmute": "voice.unmute",
+  "voice.kick": "voice.kick",
+  "voice.update": "voice.updateParticipant",
+  "voice.batch": "voice.batch"
 };
 
 /** Client methods that are not one operation: pagination helpers (they call one of the methods above). */
@@ -78,4 +86,4 @@ export const HELPERS: Record<string, OperationId> = {
 };
 
 /** The client's resource namespaces (nested ones with a dot). */
-export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "regions", "games", "billing", "players", "playerData", "store", "players.connect", "players.servers"];
+export const NAMESPACES = ["sessions", "sessions.subscription", "serverPools", "regions", "games", "billing", "players", "playerData", "store", "players.connect", "players.servers", "voice"];

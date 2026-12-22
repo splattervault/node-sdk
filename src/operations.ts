@@ -116,7 +116,15 @@ export const OPERATIONS = {
   "store.studio.syncMetaPurchases": { method: "POST", path: "/store/studio/players/{player}/platform-purchases/meta", retry: "never" },
   // "re-running a file changes nothing" (catalog); holdings: "the same row again is unchanged" (once per source).
   "store.studio.importCatalog": { method: "POST", path: "/store/studio/imports/catalog", retry: "safe", timeoutMs: IMPORT },
-  "store.studio.importHoldings": { method: "POST", path: "/store/studio/imports/holdings", retry: "safe", timeoutMs: IMPORT }
+  "store.studio.importHoldings": { method: "POST", path: "/store/studio/imports/holdings", retry: "safe", timeoutMs: IMPORT },
+  // ── Voice (studio backend): grants and live changes for a session's voice ───────────────────────────────────────
+  "voice.grant": { method: "POST", path: "/organizations/{orgId}/voice/sessions/{sessionId}/grants", retry: "never" },
+  "voice.revoke": { method: "DELETE", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}", retry: "never" },
+  "voice.mute": { method: "POST", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/mute", retry: "safe" },
+  "voice.unmute": { method: "POST", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/unmute", retry: "safe" },
+  "voice.kick": { method: "POST", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/kick", retry: "never" },
+  "voice.updateParticipant": { method: "PATCH", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}", retry: "safe" },
+  "voice.batch": { method: "POST", path: "/organizations/{orgId}/voice/sessions/{sessionId}/participants/batch", retry: "never" }
 } as const satisfies Record<string, OperationSpec>;
 
 export type OperationId = keyof typeof OPERATIONS;

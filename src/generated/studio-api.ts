@@ -79,7 +79,7 @@ export interface paths {
         put?: never;
         /**
          * Stop a credit-based game session
-         * @description Stop an active credit-based game session
+         * @description Stop an active credit-based game session. Stopping a session that has already stopped (status Not Active: stopped by its game server, by another call, or by an earlier stop whose answer was lost) is not an error: it answers 200 with the stopped session, and totalHours and totalCost 0 (this call billed nothing). A session that has not started yet (Pending or Scheduled) is refused with 400: delete it instead (DELETE /subscriptions/sessions/{sessionId}).
          */
         post: operations["sessions.stopCredit"];
         delete?: never;
@@ -871,7 +871,7 @@ export interface paths {
         put?: never;
         /**
          * Place each player in a queue area: { playerIps, areas? } (IPv4/IPv6, at most 100)
-         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas; left out: every area, latam only while one of its cities is switched on), get one entry per address in request order: the nearest listed area, its nearest region, the country, and vpn. An area's Vultr cities count for distance like its other regions, whether or not they are enabled for your game, but region names a Vultr city only in an area with no DigitalOcean region (latam: VSAO, VMEX or VSCL); elsewhere it is the area's nearest DigitalOcean region (Indianapolis: us-central, MKC1). Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. vpn is true when the address belongs to a network on SplatterVault's list of VPN providers, hosting and cloud networks and some Tor networks. It is a hint, not proof: some home and business connections on those networks answer true; false only means the network is not on the list or the address cannot be checked (a private address, for one); and the list may change. Do not block or kick a player on it alone. It is reported on its own, whatever located says. A player on a VPN is placed by the VPN's exit, so their area may not be where they are. Send each player's own address, never a proxy's, relay's or load balancer's: those answer true, in the proxy's area. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts; latam (Latin America) takes no server pool, and starts only a game enabled for its cities (GET /regions/areas with gameKey lists it only then): list your own areas when you do not run it.
+         * @description Places each player in a queue area: send the players' addresses (playerIps) and the areas you run servers in (areas; left out: every area, latam only while one of its cities is switched on), get one entry per address in request order: the nearest listed area, its nearest region, the country, and vpn. An area's cities count for distance like its other regions, whether or not they are enabled for your game, but region names a city only in an area with no main region (latam: VSAO, VMEX or VSCL); elsewhere it is the area's nearest main region (Indianapolis: us-central, MKC1). Queue players by area, then start the session with region set to the area's id (sessions.createCredit and the like) for the players who share it. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key), no permission. Rate limited to 500 requests a minute per caller (one limit per person, one per organization API key's organization, from any address), at most 100 addresses a call: one call per player caps a matchmaker at about 8 lookups a second, so batch up to 100 addresses a call. An address GeoIP cannot place answers located false, the first listed area (us-east when none are listed) and region and countryCode null. vpn is true when the address belongs to a network on SplatterVault's list of VPN providers, hosting and cloud networks and some Tor networks. It is a hint, not proof: some home and business connections on those networks answer true; false only means the network is not on the list or the address cannot be checked (a private address, for one); and the list may change. Do not block or kick a player on it alone. It is reported on its own, whatever located says. A player on a VPN is placed by the VPN's exit, so their area may not be where they are. Send each player's own address, never a proxy's, relay's or load balancer's: those answer true, in the proxy's area. Addresses are never stored or logged. A 400 never repeats a submitted value. Each area you queue by needs a server pool in it for fast starts; latam (Latin America) takes no server pool, and starts only a game enabled for its cities (GET /regions/areas with gameKey lists it only then): list your own areas when you do not run it.
          */
         post: operations["regions.playerAreas"];
         delete?: never;
@@ -889,7 +889,7 @@ export interface paths {
         };
         /**
          * List the region areas a session's or a pool's region may name, with their regions
-         * @description The areas (us-east, europe, ...) a session's region may name, each with the regions it may use, in display order. Send an area's id as region on session create for the best available region in that area, for playerIps (else your own address). The session never leaves the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. The session's region is always the region it got, and requestedArea the area you asked for. gameKey: your game's key (or id), so the regions are the ones that game may use, such as Vultr cities switched on for it. Games are private by default: for a private game, send your API key (X-API-Key) with gameKey to see its own regions. Without a credential that may use the game (or for a game that does not exist), the answer is the list for no game. for=pools: the areas a server pool's region may name instead (no game, no credential). An area with no region is left out. No credential is needed otherwise. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After.
+         * @description The areas (us-east, europe, ...) a session's region may name, each with the regions it may use, in display order. Send an area's id as region on session create for the best available region in that area, for playerIps (else your own address). The session never leaves the area, a warm pool server included: when no region of it can take the session, the create is 400, and when every one of them fails while the server starts, the session fails. The session's region is always the region it got, and requestedArea the area you asked for. gameKey: your game's key (or id), so the regions are the ones that game may use, such as cities switched on for it. Games are private by default: for a private game, send your API key (X-API-Key) with gameKey to see its own regions. Without a credential that may use the game (or for a game that does not exist), the answer is the list for no game. for=pools: the areas a server pool's region may name instead (no game, no credential). An area with no region is left out. No credential is needed otherwise. Rate limited to 120 requests a minute per calling address: above that the answer is 429 with { success: false, error } (not PlatformError) and X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset headers, no Retry-After.
          */
         get: operations["regions.areas"];
         put?: never;
@@ -909,7 +909,7 @@ export interface paths {
         };
         /**
          * Typical time from starting a session to the game being ready, per region, for one game
-         * @description For each region: medianSeconds, warmMedianSeconds and coldMedianSeconds over the last 14 days of this game's sessions that became ready (scheduled sessions left out; enoughData false and null medians under 5 sessions), and serverWaitingNow: a warm pool server or a held server this caller's next session there would start on is free right now (the session create's own claim rules, read only; organizationId = the scope the session would be created in, needing org:create_sessions; serverSizeId = the size, default the game's; live=false skips it for a session that starts later). A region on a provider other than DigitalOcean (such as the Vultr cities) with too little data carries estimatedSeconds and estimated: true instead: a typical figure, not a measurement. Name the game by gameTypeConfigId or gameKey. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key). Answers for a game the caller may start sessions on (the session form's rule); any other game is 404.
+         * @description For each region: medianSeconds, warmMedianSeconds and coldMedianSeconds over the last 14 days of this game's sessions that became ready (scheduled sessions left out; enoughData false and null medians under 5 sessions), and serverWaitingNow: a warm pool server or a held server this caller's next session there would start on is free right now (the session create's own claim rules, read only; organizationId = the scope the session would be created in, needing org:create_sessions; serverSizeId = the size, default the game's; live=false skips it for a session that starts later). A city (such as VDFW or VSAO) with too little data carries estimatedSeconds and estimated: true instead: a typical figure, not a measurement. Name the game by gameTypeConfigId or gameKey. Needs a signed-in caller (a website sign-in, a personal API key or an organization API key). Answers for a game the caller may start sessions on (the session form's rule); any other game is 404.
          */
         get: operations["regions.readyTimes"];
         put?: never;
@@ -1652,7 +1652,7 @@ export interface paths {
         put?: never;
         /**
          * Stop a game session
-         * @description Stop an active game session for the current user
+         * @description Stop an active game session for the current user. Stopping a session that has already stopped (status Not Active: stopped by its game server, by another call, or by an earlier stop whose answer was lost) is not an error: it answers 200 with the stopped session. A session that has not started yet (Pending or Scheduled) is refused with 400: delete it instead (DELETE /subscriptions/sessions/{sessionId}).
          */
         post: operations["sessions.stopSubscription"];
         delete?: never;
@@ -1733,12 +1733,136 @@ export interface paths {
         post?: never;
         /**
          * Delete a session that has not started
-         * @description Deletes a session that has not started yet: status Pending (its server is still starting) or Scheduled. It takes a session of any type, credit sessions included, despite the /subscriptions path. Use it to clean up a session you no longer need before it is Active: stop (sessions.stopCredit, sessions.stopSubscription) refuses a session that is not Active with 400. The session ends Not Active and the time it spent starting is not billed to it. Its server: a server started for this session alone is stopped and removed, on some providers in the background after this answers. A session claimed from a warm pool (serverPools.claim) never removes the pool's server: it goes back to its pool at once and stops counting as in use (some pool servers are offered to the next claim only once they confirm their reset). A Scheduled session has no server yet: nothing is removed. The delete happens only while the session is still Pending or Scheduled: one that became Active meanwhile is refused with the same 400 (stop it instead). A Scheduled session can also be cancelled with sessions.cancelScheduledCredit or sessions.cancelScheduledSubscription (the same cancel, for any session type): they take only a Scheduled session, announce it as a session update rather than a deletion, record scheduled_session_cancelled as its server record's reason (this route records deleted_before_start for a server started for the session alone), and do not accept a person it was shared with. Caller: the person who started it; a member of its organization holding org:stop_sessions; a person it was shared with for editing; an organization API key of its organization holding org:stop_sessions (any session of the organization), or the key that started it holding org:stop_own_sessions. Where RBAC enforcement is on (production), the key that started a session needs org:stop_own_sessions or org:stop_sessions to delete it.
+         * @description Deletes a session that has not started yet: status Pending (its server is still starting) or Scheduled. It takes a session of any type, credit sessions included, despite the /subscriptions path. Use it to clean up a session you no longer need before it is Active: stop (sessions.stopCredit, sessions.stopSubscription) refuses a session that is Pending or Scheduled with 400. The session ends Not Active and the time it spent starting is not billed to it. Its server: a server started for this session alone is stopped and removed, on some providers in the background after this answers. A session claimed from a warm pool (serverPools.claim) never removes the pool's server: it goes back to its pool at once and stops counting as in use (some pool servers are offered to the next claim only once they confirm their reset). A Scheduled session has no server yet: nothing is removed. The delete happens only while the session is still Pending or Scheduled: one that became Active meanwhile is refused with the same 400 (stop it instead). A Scheduled session can also be cancelled with sessions.cancelScheduledCredit or sessions.cancelScheduledSubscription (the same cancel, for any session type): they take only a Scheduled session, announce it as a session update rather than a deletion, record scheduled_session_cancelled as its server record's reason (this route records deleted_before_start for a server started for the session alone), and do not accept a person it was shared with. Caller: the person who started it; a member of its organization holding org:stop_sessions; a person it was shared with for editing; an organization API key of its organization holding org:stop_sessions (any session of the organization), or the key that started it holding org:stop_own_sessions. Where RBAC enforcement is on (production), the key that started a session needs org:stop_own_sessions or org:stop_sessions to delete it.
          */
         delete: operations["sessions.deletePending"];
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue voice keys for up to 64 players of a live session of a game this org owns
+         * @description Give up to 64 players of a live session a voice key each. Hand each key to that player's client only. A player this call refuses (invalid_channels, spectators_full and the other codes of VoiceGrantResult) is refused in the answer, not with an HTTP error. Needs org:issue_voice_grants; the session's game must be one your organization owns.
+         */
+        post: operations["voice.grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/participants/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Up to 64 mutes, unmutes, kicks and updates for a live session's players in one call; each op's refusal is its own result
+         * @description Up to 64 mutes, unmutes, kicks and updates for a live session's players in one call. A refused op is its own result (ok: false with a code) and never an HTTP error; the call counts as as many changes as it has ops against the key's per-minute budget. Needs org:issue_voice_grants.
+         */
+        post: operations["voice.batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Server-mute a player in a live session (body: optional scopes)
+         * @description Server-mute a player of a live session in the rooms named (every room when scopes is left out). The player cannot lift it; unmute does. Needs org:issue_voice_grants.
+         */
+        post: operations["voice.mute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/unmute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift a server mute on a player in a live session
+         * @description Lift a server mute on a player of a live session, in the rooms named (every room when scopes is left out). Needs org:issue_voice_grants.
+         */
+        post: operations["voice.unmute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}/kick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a player from a live session's voice and revoke their key (body: optional reason)
+         * @description Remove a player from a live session's voice and revoke their key. The player can be given a new key by a new grant. Needs org:issue_voice_grants.
+         */
+        post: operations["voice.kick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a player's voice in a session (player left)
+         * @description Revoke a player's voice key in a session, for a player who left. The session need not be live: a player stays revocable after the match ends. Needs org:issue_voice_grants.
+         */
+        delete: operations["voice.revoke"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a live player's team, observer flag or channel rights in place
+         * @description Change a live player's team, observer flag or channel rights in place: the player keeps their key and the client moves rooms by itself. Needs org:issue_voice_grants.
+         */
+        patch: operations["voice.updateParticipant"];
         trace?: never;
     };
 }
@@ -1769,12 +1893,15 @@ export interface components {
             message: string;
             /** @description The HTTP status, repeated. */
             status?: number;
-            /** @description A stable code, on the few refusals that have one: an organization API key's own limits (api_key_ip_not_allowed, api_key_game_not_allowed, api_key_size_not_allowed, api_key_concurrency_limit, api_key_rate_limit). Absent otherwise. */
+            /** @description A stable code, on the few refusals that have one: an organization API key's own limits (api_key_ip_not_allowed, api_key_game_not_allowed, api_key_size_not_allowed, api_key_concurrency_limit, api_key_rate_limit). Absent otherwise. The voice routes' own codes are in errors[0].code instead (an org key's limit is in both). */
             code?: string;
-            /** @description Validation details, when there are any. */
-            errors?: {
+            /** @description Validation details, when there are any. The voice routes put their stable code in errors[0].code. */
+            errors?: ({
+                /** @description A stable code, on the voice routes' refusals. */
+                code?: string;
+            } & {
                 [key: string]: unknown;
-            }[];
+            })[];
         };
         /** @description The 403 a game-server session route answers when the address or account is banned from SplatterVault (before any route runs). Studio routes answer a ban as StudioError banned instead. */
         PlatformBanRefusal: {
@@ -1792,6 +1919,195 @@ export interface components {
             scopes: string[];
             /** @description A plain sentence for people. */
             reason: string;
+        };
+        /** @description What a player may do in one of the session's voice rooms. List one or two, each scope once; a room not listed is closed to the player. Without channels the session's own settings decide. */
+        VoiceChannelRight: {
+            /**
+             * @description Which room: session (everyone in the session) or team (the player's team).
+             * @enum {string}
+             */
+            scope: "session" | "team";
+            /** @description May talk in this room. Default true. */
+            speak?: boolean;
+            /** @description May hear this room. Default true. */
+            listen?: boolean;
+        };
+        /** @description One player to give a voice key. */
+        VoiceGrantPlayer: {
+            /** @description Your own id for the player, unique in the call (1 to 128 visible characters). */
+            externalId: string;
+            /** @description The name other players see. */
+            displayName: string;
+            /** @description Your own reference for the player in the match; echoed in the roster so your game can map voices to players. */
+            gameRef?: string;
+            /** @description The player's team: 1 to 16 characters of a-z, 0-9, _ and -. `spectators` is reserved: use spectator instead. */
+            team?: string | null;
+            /** @description true: the player joins the reserved spectators team (listen-only places are counted apart, up to the game's maxSpectators). */
+            spectator?: boolean;
+            /** @description The player's rights in the session and team rooms, instead of the session's defaults. */
+            channels?: components["schemas"]["VoiceChannelRight"][];
+            /** @description true: the player hears but is never heard. */
+            observer?: boolean;
+            /**
+             * @description CH (child), TN (teen) or AD (adult); the game's audience setting decides when left out.
+             * @enum {string}
+             */
+            ageCategory?: "CH" | "TN" | "AD";
+            /** @description The player's device key (Ed25519, base64url), when the game binds voice keys to a device. */
+            devicePublicKey?: string;
+            /** @description The player's platform tag: 1 to 16 characters of a-z, 0-9, _ and -. */
+            platform?: string;
+        };
+        /** @description Voice keys for players of a live session of a game your organization owns. */
+        VoiceGrantRequest: {
+            /** @description The players, at most 64 per call. */
+            players: components["schemas"]["VoiceGrantPlayer"][];
+            /** @description The rooms to open for these players, when fewer than the game's settings allow. */
+            scopes?: ("proximity" | "session" | "team")[];
+        };
+        /** @description One player's answer: a voice key, or the reason this player was refused (the others in the call are not affected). Refusal codes: invalid_external_id, duplicate_player, invalid_display_name, invalid_game_ref, invalid_team, invalid_spectator, invalid_age_category, age_policy, invalid_observer, invalid_device_key, device_key_required, invalid_platform, invalid_channels, no_voice_channels, too_many_teams, spectators_full (the game's maxSpectators is reached) and voice_session_full. */
+        VoiceGrantResult: {
+            /** @description Your id for the player, as sent. */
+            externalId: string;
+            /** @enum {boolean} */
+            ok: true;
+            /** @description The player's voice id in this session: 16 lower-case hex characters. */
+            participantId: string;
+            /** @description The team the player is in. */
+            team: string | null;
+            /** @description true when the player is a spectator. */
+            spectator: boolean;
+            /**
+             * @description The age category in force.
+             * @enum {string}
+             */
+            ageCategory: "CH" | "TN" | "AD";
+            grant: {
+                /**
+                 * @description The grant format version.
+                 * @enum {integer}
+                 */
+                v: 1;
+                /** @description Hand this to the player's client and to no one else: it is shown once. */
+                voiceKey: string;
+                /** @description The session. */
+                sessionId: number;
+                /**
+                 * Format: date-time
+                 * @description When the key stops working.
+                 */
+                expiresAt: string;
+            };
+        } | {
+            /** @description Your id for the player, as sent; null when it was missing or invalid. */
+            externalId: string | null;
+            /** @enum {boolean} */
+            ok: false;
+            /** @description Why this player was refused (a code from the list above). */
+            error: string;
+        };
+        VoiceGrantResponse: {
+            /** @description The session. */
+            sessionId: number;
+            /**
+             * @description How the session's voice is vouched for.
+             * @enum {string}
+             */
+            trustLevel: "studio" | "player_rented" | "league";
+            /** @description One result per player, in the order sent. */
+            grants: components["schemas"]["VoiceGrantResult"][];
+        };
+        VoiceRevokeResult: {
+            /** @description How many live grants were revoked. */
+            revoked: number;
+        };
+        /** @description Which rooms to server-mute (or unmute) a player in. */
+        VoiceMuteRequest: {
+            /** @description The rooms to mute or unmute. Left out: every room. */
+            scopes?: ("session" | "team")[];
+        };
+        VoiceMuteResult: {
+            /** @description The player's voice id. */
+            participantId: string;
+            /** @description The rooms the player is now server-muted in (empty after a full unmute). */
+            mutedScopes: ("proximity" | "session" | "team")[];
+        };
+        /** @description Removes the player from the session's voice and revokes their key. */
+        VoiceKickRequest: {
+            /** @description Why, for your own records; never sent to the player. */
+            reason?: string;
+        };
+        VoiceKickResult: {
+            /** @description The player's voice id. */
+            participantId: string;
+            /** @enum {boolean} */
+            kicked: true;
+        };
+        /** @description Give at least one of team, observer and channels; the player is changed in place, without a new key. */
+        VoiceParticipantUpdate: {
+            /** @description The new team, or null for none. `spectators` is reserved. */
+            team?: string | null;
+            /** @description true: the player hears but is never heard. */
+            observer?: boolean;
+            /** @description New channel rights, or null to clear the stored rights and use the session's defaults. */
+            channels?: components["schemas"]["VoiceChannelRight"][] | null;
+        };
+        VoiceParticipantUpdated: {
+            /** @description The player's voice id. */
+            participantId: string;
+            /** @description The grant's version, raised by the change (an update that changes nothing keeps it). */
+            ver: number;
+            /** @description The player's team now. */
+            team: string | null;
+            /** @description Whether the player is an observer now. */
+            observer: boolean;
+            /** @description The stored rights now; empty when none are set. */
+            channels: components["schemas"]["VoiceChannelRight"][];
+        };
+        /** @description One change. The fields of the other operations are ignored. */
+        VoiceBatchOp: {
+            /** @description The player's voice id. */
+            participantId: string;
+            /**
+             * @description What to do.
+             * @enum {string}
+             */
+            op: "mute" | "unmute" | "kick" | "update";
+            /** @description mute and unmute: the rooms. Left out: every room. */
+            scopes?: ("session" | "team")[];
+            /** @description kick: why. */
+            reason?: string;
+            /** @description update: the new team, or null. */
+            team?: string | null;
+            /** @description update: the observer flag. */
+            observer?: boolean;
+            /** @description update: new channel rights, or null to clear them. */
+            channels?: components["schemas"]["VoiceChannelRight"][] | null;
+        };
+        VoiceBatchRequest: {
+            /** @description 1 to 64 changes, applied in order. */
+            ops: components["schemas"]["VoiceBatchOp"][];
+        };
+        VoiceBatchResult: {
+            results: ({
+                /** @description The player's voice id. */
+                participantId: string;
+                /** @enum {boolean} */
+                ok: true;
+                /** @description What the single route would answer for this op. */
+                result: components["schemas"]["VoiceMuteResult"] | components["schemas"]["VoiceKickResult"] | components["schemas"]["VoiceParticipantUpdated"];
+            } | {
+                /** @description The player's voice id, as sent. */
+                participantId: string;
+                /** @enum {boolean} */
+                ok: false;
+                error: {
+                    /** @description A stable code: participant_not_found, too_many_teams, no_voice_channels, an invalid_* code (invalid_participant_id, invalid_scopes, invalid_reason, invalid_request, invalid_team, invalid_observer, invalid_channels) or internal_error. */
+                    code: string;
+                    /** @description A plain sentence for people. */
+                    message: string;
+                };
+            })[];
         };
         ImportCounts: {
             rows: number;
@@ -3515,8 +3831,9 @@ export interface components {
         };
         StopCreditSessionAnswer: {
             session: components["schemas"]["ServerSession"];
+            /** @description Hours billed by this stop; 0 when the session had already stopped. */
             totalHours: number;
-            /** @description Credits charged. */
+            /** @description Credits charged by this stop; 0 when the session had already stopped. */
             totalCost: number;
         };
         RenameSessionRequest: {
@@ -3695,7 +4012,7 @@ export interface components {
              */
             area: string;
             /**
-             * @description The area's nearest DigitalOcean region to the player, or null when the address was not placed. Only in an area with no DigitalOcean region (latam) is it a Vultr city (VSAO, VMEX or VSCL). An area's Vultr cities still count for which area is nearest, enabled for your game or not.
+             * @description The area's nearest main region to the player, or null when the address was not placed. Only in an area with no main region (latam) is it a city (VSAO, VMEX or VSCL). An area's cities still count for which area is nearest, enabled for your game or not.
              * @example NYC3
              */
             region: string | null;
@@ -3732,7 +4049,7 @@ export interface components {
             coldMedianSeconds: number | null;
             /** @description A server your next session here would start on is running and free right now. */
             serverWaitingNow: boolean;
-            /** @description Only on a region without enough data that is not DigitalOcean's: a typical seconds to ready (an estimate, not a measurement). */
+            /** @description Only on a city (such as VDFW or VSAO) without enough data: a typical seconds to ready (an estimate, not a measurement). */
             estimatedSeconds?: number;
             /** @description Present (true) exactly when estimatedSeconds is. */
             estimated?: boolean;
@@ -4248,7 +4565,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Game session stopped */
+            /** @description Game session stopped, or already stopped */
             200: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
@@ -15257,7 +15574,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Game session stopped */
+            /** @description Game session stopped, or already stopped */
             200: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
@@ -15609,6 +15926,764 @@ export interface operations {
             };
             /** @description Server error */
             500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceGrantResponse"];
+                };
+            };
+            /** @description invalid_request (players missing or empty), too_many_players (over 64), invalid_scopes. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Also voice_not_approved, voice_disabled_for_game, issuance_not_allowed and voice_not_allowed_for_session (player-rented session). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live, grant_conflict (another grant for one of these players is in progress: retry). */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is switched off platform-wide. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceBatchResult"];
+                };
+            };
+            /** @description invalid_request (ops missing, or an op without participantId and a known op), too_many_ops (over 64). */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live. */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is not available on the platform right now. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+                /** @description The player's voice id from the grant: 16 lower-case hex characters. */
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VoiceMuteRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMuteResult"];
+                };
+            };
+            /** @description invalid_participant_id, invalid_scopes. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description participant_not_found, session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live. */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is not available on the platform right now. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.unmute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+                /** @description The player's voice id from the grant: 16 lower-case hex characters. */
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VoiceMuteRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMuteResult"];
+                };
+            };
+            /** @description invalid_participant_id, invalid_scopes. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description participant_not_found, session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live. */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is not available on the platform right now. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.kick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+                /** @description The player's voice id from the grant: 16 lower-case hex characters. */
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VoiceKickRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceKickResult"];
+                };
+            };
+            /** @description invalid_participant_id, invalid_reason. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description participant_not_found, session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live. */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is not available on the platform right now. */
+            503: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+                /** @description The player's voice id from the grant: 16 lower-case hex characters. */
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceRevokeResult"];
+                };
+            };
+            /** @description invalid_participant_id, invalid_session_id. */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description participant_not_found (no live grant for that participant in this session). */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+        };
+    };
+    "voice.updateParticipant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Your organization's id. */
+                orgId: number;
+                /** @description The live session's id. */
+                sessionId: number;
+                /** @description The player's voice id from the grant: 16 lower-case hex characters. */
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceParticipantUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceParticipantUpdated"];
+                };
+            };
+            /** @description invalid_participant_id, invalid_request (none of team, observer, channels given), invalid_team, invalid_observer, invalid_channels, no_voice_channels (the change would leave the player no room). */
+            400: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description No valid credential. */
+            401: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description not_game_owner (the session's game is not your organization's), api_key_game_not_allowed (your key may not act for this game). Missing org:issue_voice_grants, or a credential that is not this organization's (a user's personal API key and SplatterVault staff are refused). A platform ban answers PlatformBanRefusal (banned: true) instead. */
+            403: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"] | components["schemas"]["PlatformBanRefusal"];
+                };
+            };
+            /** @description participant_not_found, session_not_found, game_not_found. */
+            404: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description session_not_live, too_many_teams. */
+            409: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    "x-request-id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformError"];
+                };
+            };
+            /** @description voice_disabled: voice is not available on the platform right now. */
+            503: {
                 headers: {
                     "x-request-id": components["headers"]["RequestId"];
                     [name: string]: unknown;

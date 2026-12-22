@@ -66,5 +66,6 @@ export {
   type WaitUntilReadyOptions
 } from "./resources/sessions.js";
 export { Store, type StorePlayer } from "./resources/store.js";
+export { Voice } from "./resources/voice.js";
 export { SDK_VERSION } from "./version.js";
 export type * from "./types.js";

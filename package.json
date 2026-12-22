@@ -1,7 +1,7 @@
 {
   "name": "@splattervault/server",
   "version": "0.10.0",
-  "description": "SplatterVault server SDK for Node.js: game-server sessions and pools (including wss:// for browser games), billing, studio player sign-in, player data, the store, and offline player-token verification. For your backend and game servers only.",
+  "description": "SplatterVault server SDK for Node.js: game-server sessions and pools (including wss:// for browser games), billing, voice chat grants and live changes, studio player sign-in, player data, the store, and offline player-token verification. For your backend and game servers only.",
   "license": "MIT",
   "author": "SplatterVault",
   "homepage": "https://splattervault.com/developers",
@@ -23,7 +23,8 @@
     "sdk",
     "websocket",
     "wss",
-    "browser-games"
+    "browser-games",
+    "voice-chat"
   ],
   "type": "module",
   "engines": {

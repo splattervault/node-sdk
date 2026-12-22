@@ -495,6 +495,62 @@ const CASES: Case[] = [
     url: "/store/studio/imports/holdings",
     body: { gameId: 42, dryRun: false, rows: [{ playerId: PLAYER, balances: { GOLD: 1200 } }] },
     reply: ok({ dryRun: false, counts: report.counts, results: [{ line: 1, status: "updated", playerId: PLAYER }] })
+  },
+  // ── voice ──
+  {
+    method: "voice.grant",
+    call: (sv) => sv.voice.grant(7, 4211, { players: [{ externalId: "p1", displayName: "Ann", team: "red" }, { externalId: "w1", displayName: "Cam", spectator: true }] }),
+    http: "POST",
+    url: "/organizations/7/voice/sessions/4211/grants",
+    body: { players: [{ externalId: "p1", displayName: "Ann", team: "red" }, { externalId: "w1", displayName: "Cam", spectator: true }] },
+    reply: ok({ sessionId: 4211, trustLevel: "studio", grants: [] })
+  },
+  {
+    method: "voice.revoke",
+    call: (sv) => sv.voice.revoke(7, 4211, "0123456789abcdef"),
+    http: "DELETE",
+    url: "/organizations/7/voice/sessions/4211/participants/0123456789abcdef",
+    reply: ok({ revoked: 1 })
+  },
+  {
+    method: "voice.mute",
+    call: (sv) => sv.voice.mute(7, 4211, "0123456789abcdef", { scopes: ["team"] }),
+    http: "POST",
+    url: "/organizations/7/voice/sessions/4211/participants/0123456789abcdef/mute",
+    body: { scopes: ["team"] },
+    reply: ok({ participantId: "0123456789abcdef", mutedScopes: ["team"] })
+  },
+  {
+    method: "voice.unmute",
+    call: (sv) => sv.voice.unmute(7, 4211, "0123456789abcdef"),
+    http: "POST",
+    url: "/organizations/7/voice/sessions/4211/participants/0123456789abcdef/unmute",
+    body: {},
+    reply: ok({ participantId: "0123456789abcdef", mutedScopes: [] })
+  },
+  {
+    method: "voice.kick",
+    call: (sv) => sv.voice.kick(7, 4211, "0123456789abcdef"),
+    http: "POST",
+    url: "/organizations/7/voice/sessions/4211/participants/0123456789abcdef/kick",
+    body: {},
+    reply: ok({ participantId: "0123456789abcdef", kicked: true })
+  },
+  {
+    method: "voice.update",
+    call: (sv) => sv.voice.update(7, 4211, "0123456789abcdef", { team: null }),
+    http: "PATCH",
+    url: "/organizations/7/voice/sessions/4211/participants/0123456789abcdef",
+    body: { team: null },
+    reply: ok({ participantId: "0123456789abcdef", ver: 3, team: null, observer: false, channels: [] })
+  },
+  {
+    method: "voice.batch",
+    call: (sv) => sv.voice.batch(7, 4211, [{ participantId: "0123456789abcdef", op: "kick", reason: "afk" }]),
+    http: "POST",
+    url: "/organizations/7/voice/sessions/4211/participants/batch",
+    body: { ops: [{ participantId: "0123456789abcdef", op: "kick", reason: "afk" }] },
+    reply: ok({ results: [] })
   }
 ];
 

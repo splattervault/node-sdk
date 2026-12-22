@@ -291,3 +291,19 @@ describe("the client", () => {
     expect(SDK_VERSION).toBe(pkg.version);
   });
 });
+
+describe("voice refusals", () => {
+  it("reads code from errors[0].code, keeping errorName and errors", async () => {
+    const errors = [{ code: "participant_not_found", message: "gone" }];
+    const { fetch } = mockFetch({ status: 404, body: { name: "NOT_FOUND", message: "No such participant", status: 404, errors } });
+    const err = (await sv(fetch).voice.kick(7, 4211, "0123456789abcdef").catch((e: unknown) => e)) as SplatterVaultError;
+    expect(err.code).toBe("participant_not_found");
+    expect(err.errorName).toBe("NOT_FOUND");
+    expect(err.errors).toEqual(errors);
+  });
+  it("keeps code null for a validation error without a code, and ignores a malformed one", () => {
+    expect(readErrorBody({ name: "BAD_REQUEST", errors: [{ keyword: "required" }] }).code).toBeNull();
+    expect(readErrorBody({ name: "BAD_REQUEST", errors: [{ code: "Not A Code" }] }).code).toBeNull();
+    expect(readErrorBody({ error: "x_y", errors: [{ code: "other" }] }).code).toBe("x_y");
+  });
+});

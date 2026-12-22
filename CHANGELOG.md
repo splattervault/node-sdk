@@ -6,6 +6,26 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
+  your organization owns. Grant voice keys to players (`spectator: true` for a listen-only place, `platform: "web"` for
+  a browser player), then mute, move, kick or revoke them while the match runs. `mute`, `unmute` and `update` are
+  re-sent after a network failure; `grant`, `revoke`, `kick` and `batch` never are. A `participantId` that is not 16
+  lower-case hex characters, an `orgId` or `sessionId` that is not a positive integer, and a `batch` of 0 or more than
+  64 ops are refused with a `TypeError` before anything is sent. `batch` hands back a refused op as an entry of
+  `results`, without throwing. New types: `VoiceGrantRequest`, `VoiceGrantResponse`, `VoiceBatchAnswer`,
+  `VoiceBatchOutcome` and the rest of the voice schemas. Example: `examples/voice-match-server.ts`.
+
+### Changed
+
+- `SplatterVaultError.code` now carries `errors[0].code` when the answer has no `error` string and that code is a
+  lower-case identifier (the voice routes' refusals, such as `participant_not_found`). `errorName` and `errors` are
+  unchanged; an answer whose `errors` have no `code` still leaves `code` null.
+- Regenerated from the current studio spec, which also updates the generated doc comments and types of
+  `sessions.stopCredit`, `sessions.stopSubscription`, `sessions.deletePending`, `regions.areas`, `regions.readyTimes`,
+  `regions.playerAreas`, `PlatformError` and `StopCreditSessionAnswer`.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

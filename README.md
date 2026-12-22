@@ -615,6 +615,44 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 `{{gamePort}}` is the game's configured port. Players are told that same port as the session's
 `connection.primaryPort`.
 
+### Voice chat: grants and live changes
+
+For a live session of a game your organization owns, grant voice keys to its players and change them while the match
+runs. Use an organization key, on your server only. Every method takes the organization id and the session id first;
+a `participantId` is the 16 lower-case hex characters a grant answers with (anything else is refused before sending).
+
+```ts
+const orgId = 7;
+const sessionId = 4211;
+const { grants } = await sv.voice.grant(orgId, sessionId, {
+  players: [
+    { externalId: "player-1", displayName: "Ann", gameRef: "p1", team: "red", platform: "web" },
+    { externalId: "caster-1", displayName: "Cam", gameRef: "c1", spectator: true }
+  ]
+});
+// Send each grant to that player's client; a refused player is { ok: false, error } and does not fail the others.
+const ann = grants.find((g) => g.ok && g.externalId === "player-1");
+if (ann?.ok) {
+  await sv.voice.mute(orgId, sessionId, ann.participantId, { scopes: ["team"] }); // no scopes: every room
+  await sv.voice.update(orgId, sessionId, ann.participantId, { team: "blue" });
+  const { results } = await sv.voice.batch(orgId, sessionId, [{ participantId: ann.participantId, op: "kick", reason: "afk" }]);
+  // A refused op is { ok: false, error: { code, message } } in results; it does not throw.
+}
+```
+
+`mute`, `unmute` and `update` set a state, so the SDK re-sends them after a network failure; `grant`, `revoke`,
+`kick` and `batch` are never re-sent (their outcome may be unknown: read the roster, then decide). `batch` takes 1 to 64
+ops; `ops` outside that, a `participantId` that is not 16 lower-case hex characters, and an `orgId` or `sessionId` that is
+not a positive integer throw a `TypeError` and send nothing.
+
+A refusal's `code` is the voice code from the answer (such as `participant_not_found`, `session_not_live`,
+`too_many_ops` or `rate_limited`).
+
+**Spectators.** Give a listen-only place with `spectator: true` (counted apart, up to the game's `maxSpectators`).
+The voice roster carries no spectator flag: your game marks spectators from its own grant list, by the `gameRef` you gave
+each player. A spectator's team cannot be changed with `update` (`invalid_team`). A browser player is marked with
+`platform: "web"`. A full example: `examples/voice-match-server.ts`.
+
 ### Show your player count on an always-on server
 
 On an always-on (Master / API) server, call `reportPlayerCount` whenever the number of players in your game changes,

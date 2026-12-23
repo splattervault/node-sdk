@@ -79,4 +79,75 @@ describe("sv.voice", () => {
     await expect(sv.voice.batch(7, 4211, Array.from({ length: 64 }, () => op))).resolves.toEqual({});
     expect(calls).toHaveLength(1);
   });
+  it("sends channels: null as null, and leaves out a field it was not given", async () => {
+    const { fetch, calls } = mockFetch(ok({ participantId: P1, ver: 3, team: null, observer: false, channels: [] }));
+    const sv = client(fetch);
+    await sv.voice.update(7, 4211, P1, { channels: null });
+    await sv.voice.update(7, 4211, P1, { team: null, observer: undefined, channels: undefined });
+    await sv.voice.update(7, 4211, P1, { observer: false });
+    expect(calls.map((c) => c.rawBody)).toEqual(['{"channels":null}', '{"team":null}', '{"observer":false}']);
+  });
+
+  it("sends a spectator of null as null (the API reads it as not sent)", async () => {
+    const { fetch, calls } = mockFetch(ok({ sessionId: 4211, trustLevel: "studio", grants: [] }));
+    await client(fetch).voice.grant(7, 4211, { players: [{ externalId: "p1", displayName: "Ann", spectator: null }] });
+    expect(calls[0]?.rawBody).toBe('{"players":[{"externalId":"p1","displayName":"Ann","spectator":null}]}');
+  });
+
+  it("never sends grant, revoke, kick or batch again after a 429 or a connection reset, and says when the outcome is unknown", async () => {
+    const calls429: [string, (sv: SplatterVault) => Promise<unknown>][] = [
+      ["grant", (sv) => sv.voice.grant(7, 4211, { players: [{ externalId: "p1", displayName: "Ann" }] })],
+      ["revoke", (sv) => sv.voice.revoke(7, 4211, P1)],
+      ["kick", (sv) => sv.voice.kick(7, 4211, P1)],
+      ["batch", (sv) => sv.voice.batch(7, 4211, [{ participantId: P1, op: "kick" }])]
+    ];
+    for (const [name, call] of calls429) {
+      const limited = mockFetch({ status: 429, headers: { "retry-after": "7" }, body: { name: "TOO_MANY_REQUESTS", message: "slow down", status: 429, errors: [{ code: "rate_limited" }] } }, ok({}));
+      const refused = (await call(client(limited.fetch)).catch((e: unknown) => e)) as { code: string; status: number; retryAfter: number; outcomeUnknown: boolean };
+      expect(refused, name).toMatchObject({ status: 429, code: "rate_limited", retryAfter: 7, outcomeUnknown: false });
+      expect(limited.calls, name).toHaveLength(1);
+
+      const reset = mockFetch(new TypeError("fetch failed: ECONNRESET"), ok({}));
+      const lost = (await call(client(reset.fetch)).catch((e: unknown) => e)) as { code: string; outcomeUnknown: boolean };
+      expect(lost, name).toMatchObject({ code: "network_error", outcomeUnknown: true });
+      expect(reset.calls, name).toHaveLength(1);
+    }
+  });
+
+  it("re-sends mute, unmute and update after a 429 or a connection reset", async () => {
+    const answer = { participantId: P1, mutedScopes: [] };
+    for (const [name, call] of [
+      ["mute", (sv: SplatterVault) => sv.voice.mute(7, 4211, P1)],
+      ["unmute", (sv: SplatterVault) => sv.voice.unmute(7, 4211, P1)],
+      ["update", (sv: SplatterVault) => sv.voice.update(7, 4211, P1, { observer: true })]
+    ] as const) {
+      for (const first of [{ status: 429, headers: { "retry-after": "0" }, body: { name: "TOO_MANY_REQUESTS", message: "x", status: 429, errors: [{ code: "rate_limited" }] } }, new TypeError("fetch failed")]) {
+        const { fetch, calls } = mockFetch(first, ok(answer));
+        await expect(call(client(fetch)), name).resolves.toEqual(answer);
+        expect(calls, name).toHaveLength(2);
+      }
+    }
+  });
+
+  it("says the outcome is unknown when a never-resent write gets a 2xx that is not JSON", async () => {
+    for (const call of [
+      (sv: SplatterVault) => sv.voice.grant(7, 4211, { players: [{ externalId: "p1", displayName: "Ann" }] }),
+      (sv: SplatterVault) => sv.voice.revoke(7, 4211, P1),
+      (sv: SplatterVault) => sv.voice.kick(7, 4211, P1),
+      (sv: SplatterVault) => sv.voice.batch(7, 4211, [{ participantId: P1, op: "kick" }])
+    ]) {
+      const { fetch, calls } = mockFetch({ status: 200, text: "<html>captive portal</html>" });
+      const err = (await call(client(fetch)).catch((e: unknown) => e)) as { code: string; status: number; outcomeUnknown: boolean };
+      expect(err).toMatchObject({ code: "invalid_response", status: 200, outcomeUnknown: true });
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("does not check the participantId inside a batch op: the API answers that op", async () => {
+    const results = [{ participantId: "NOPE", ok: false, error: { code: "invalid_participant_id", message: "participantId must be 16 hex characters" } }];
+    const { fetch, calls } = mockFetch(ok({ results }));
+    const ans = await client(fetch).voice.batch(7, 4211, [{ participantId: "NOPE", op: "mute" }]);
+    expect(calls).toHaveLength(1);
+    expect(ans.results).toEqual(results);
+  });
 });

@@ -222,7 +222,9 @@ export class HttpClient {
       let error: SplatterVaultError;
       try {
         const answer = await this.send(url, { method: op.method, headers, body, redirect: "manual" }, timeoutMs, signal);
-        if (answer.status >= 200 && answer.status < 300) return this.parseSuccess<T>(answer, meta, attempt);
+        // A 2xx that is not JSON (a captive portal, a proxy, a cut answer) settles nothing: on any write the change may
+        // or may not have been applied, so the outcome is unknown (also on a first send).
+        if (answer.status >= 200 && answer.status < 300) return this.parseSuccess<T>(answer, meta, attempt, write);
         if (answer.status >= 300 && answer.status < 400 && answer.status !== 304) {
           // Never followed: a redirect would carry X-API-Key to wherever it points (fetch drops only Authorization),
           // and a 301/302 turns a POST into a GET of another route. Not retried.
@@ -302,7 +304,7 @@ export class HttpClient {
     }
   }
 
-  private parseSuccess<T>(answer: Answer, meta: { operationId: string; method: string; path: string; idempotencyKey: string | null }, attempt: number): T {
+  private parseSuccess<T>(answer: Answer, meta: { operationId: string; method: string; path: string; idempotencyKey: string | null }, attempt: number, outcomeUnknown: boolean): T {
     if (answer.status === 204 || answer.text.trim() === "") return undefined as T;
     try {
       return JSON.parse(answer.text) as T;
@@ -314,6 +316,7 @@ export class HttpClient {
         message: `invalid_response: the answer (HTTP ${answer.status}) is not JSON`,
         requestId: answer.headers.get("x-request-id"),
         attempts: attempt,
+        outcomeUnknown,
         cause: err
       });
     }

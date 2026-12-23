@@ -1,4 +1,5 @@
-// A match server's voice: give each player a voice grant, then mute, move and kick them while the match runs.
+// A match's voice, run from your backend (never from the match room itself): give each player a voice grant, then mute,
+// move and kick them while the match runs.
 //
 // - Each grant is a voice key for one player. Send it to that player's own client (never log it, never share it): the
 //   browser or game joins voice with it. A refused player (such as `spectators_full`) does not fail the others.

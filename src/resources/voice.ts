@@ -30,8 +30,14 @@ function check(orgId: unknown, sessionId: unknown, participantId?: unknown): voi
 
 /**
  * Voice chat for a live session of a game your organization owns: grant voice keys to your players, then change them
- * while the match runs. Server side only (an organization API key); a player's browser gets only its own grant.
+ * while the match runs. Server side only, with an organization API key: on your own backend or an always-on server,
+ * never on a match room and never in a game client or browser. A player's client gets only its own grant.
  * A refused op of {@link Voice.batch} does not throw: read each entry of `results`.
+ *
+ * `grant`, `revoke`, `kick` and `batch` are never sent again by the SDK. When one fails without a clear answer (no
+ * answer, a 500, 502 or 504, a 2xx that is not JSON, an abort while sending), the error has `outcomeUnknown` true: it
+ * may have been applied, so read the session's voice roster before deciding. A 429 (`rate_limited`) proves nothing was
+ * applied; wait `retryAfter` seconds and send it again yourself.
  */
 export class Voice {
   /** @internal */
@@ -87,6 +93,8 @@ export class Voice {
   /**
    * Changes a player's team, observer flag or channel rights in place, without a new key. Give at least one field;
    * `team: null` clears the team and `channels: null` clears the stored rights. A spectator's team cannot be changed.
+   * The answer's `channels` are the rights the player's next key carries now (after the game's voice settings), not
+   * the rights you stored.
    * @see PATCH /organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId} (`voice.updateParticipant`)
    */
   async update(orgId: number, sessionId: number, participantId: string, changes: VoiceParticipantUpdate, options?: RequestOptions): Promise<VoiceParticipantUpdated> {
@@ -95,8 +103,10 @@ export class Voice {
   }
 
   /**
-   * Applies 1 to 64 changes in order. A refused op is an entry `{ ok: false, error: { code, message } }` in `results`
-   * and does not stop the others; a malformed op fails the whole call. Not retried by the SDK.
+   * Applies 1 to 64 changes in order (`mute`, `unmute`, `kick` or `update`; there is no `revoke` op). A refused op is
+   * an entry `{ ok: false, error: { code, message } }` in `results` and does not stop the others; an op without a
+   * string `participantId` or with an unknown `op` fails the whole call. The SDK does not check an op's `participantId`
+   * format: a malformed one is that op's `invalid_participant_id`. Not retried by the SDK.
    * @see POST /organizations/{orgId}/voice/sessions/{sessionId}/participants/batch (`voice.batch`)
    */
   async batch(orgId: number, sessionId: number, ops: VoiceBatchOp[], options?: RequestOptions): Promise<VoiceBatchAnswer> {

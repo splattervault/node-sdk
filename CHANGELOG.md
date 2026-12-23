@@ -20,8 +20,14 @@ while it is 0.x, a minor version may change the API.
 ### Changed
 
 - `SplatterVaultError.code` now carries `errors[0].code` when the answer has no `error` string and that code is a
-  lower-case identifier (the voice routes' refusals, such as `participant_not_found`). `errorName` and `errors` are
-  unchanged; an answer whose `errors` have no `code` still leaves `code` null.
+  lower-case identifier. This applies to every route, not only voice (the voice routes' refusals, such as
+  `participant_not_found`, are the ones that always have it). `errorName` and `errors` are unchanged; an answer whose
+  `errors` have no `code` still leaves `code` null.
+- A 2xx answer that is not JSON (`invalid_response`) to a write now has `outcomeUnknown: true`: the write may have been
+  applied but its answer is lost. Before, only a missing answer, a 500, 502 or 504 and an abort set it.
+- Types: `PlatformError.errors[]` items now have an optional `code: string`, and `VoiceGrantPlayer.spectator` is
+  `boolean | null` (`null` is the same as leaving it out). `VoiceParticipantUpdated.channels` is the rights the player's
+  next key carries (after the game's voice settings), not the stored rights.
 - Regenerated from the current studio spec, which also updates the generated doc comments and types of
   `sessions.stopCredit`, `sessions.stopSubscription`, `sessions.deletePending`, `regions.areas`, `regions.readyTimes`,
   `regions.playerAreas`, `PlatformError` and `StopCreditSessionAnswer`.

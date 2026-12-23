@@ -65,7 +65,9 @@ export interface SplatterVaultErrorInit {
  * Two answer shapes are read:
  * - the studio routes' `{ "error", "message", "details"? }` (player sign-in, player data, the store);
  * - the game-server session and billing routes' `{ "name", "message", "status", "errors" }`, which has no code:
- *   `code` is null (except the voice routes, which name a refusal in `errors[0].code`: `code` takes it) and {@link SplatterVaultError.errorName | errorName} holds `name` (such as `BAD_REQUEST`).
+ *   `code` is null unless `errors[0].code` is a lower-case identifier, which `code` then takes (the voice routes name every
+ *   refusal this way, such as `participant_not_found`); {@link SplatterVaultError.errorName | errorName} holds `name`
+ *   (such as `BAD_REQUEST`).
  *   Their platform-ban answer `{ "banned": true, ... }` is read as code `banned`.
  *
  * `status` 0 means no HTTP answer: the code is then `network_error`, `timeout` or `aborted`.
@@ -103,8 +105,9 @@ export class SplatterVaultError extends Error {
   readonly attempts: number;
   /**
    * True when this write may or may not have been applied: no answer, a 500, 502 or 504 (on any attempt), an abort
-   * while a send was under way, or a resent player-data write that met `version_conflict` (code `outcome_unknown`).
-   * Always false for reads.
+   * while a send was under way, an answer of 2xx that is not JSON (code `invalid_response`: the write may well have
+   * been applied, but its answer is lost), or a resent player-data write that met `version_conflict` (code
+   * `outcome_unknown`). Always false for reads.
    */
   readonly outcomeUnknown: boolean;
   /**

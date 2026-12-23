@@ -1,6 +1,6 @@
 # @splattervault/server
 
-The SplatterVault SDK for your **game backend and game servers** (Node.js 20+, TypeScript types included, no
+The SplatterVault SDK for your **game backend and always-on servers** (Node.js 20+, TypeScript types included, no
 runtime dependencies).
 
 - **Game servers**: start a dedicated server for a match near its players, or claim a warm one from a pool in
@@ -21,8 +21,8 @@ runtime dependencies).
 This SDK calls the Studio API with an **organization API key** (`sv_org_...`). Anyone who holds that key can act as
 your studio: grant items, read and erase players, start servers billed to you. So:
 
-- Put the key only on your backend and game servers (an environment variable or your secret manager). **Never in a
-  game build, a web page or a mobile app**, never in a repository.
+- Put the key only on your backend and always-on servers (an environment variable or your secret manager). **Never on a
+  match room, in a game build, a web page or a mobile app**, never in a repository.
 - The SDK refuses to start in a browser, a web worker, React Native, Electron or NW.js (anything you ship to players),
   and it never logs or prints the key (not even in `console.log(sv)` or in errors).
 - The key only travels over https to the URL you configured: the SDK refuses a plain-http `baseUrl` except for
@@ -618,8 +618,10 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 ### Voice chat: grants and live changes
 
 For a live session of a game your organization owns, grant voice keys to its players and change them while the match
-runs. Use an organization key, on your server only. Every method takes the organization id and the session id first;
-a `participantId` is the 16 lower-case hex characters a grant answers with (anything else is refused before sending).
+runs. Use an organization key, on your backend or an always-on server only (never on a match room, never in a game
+client or browser: a player's client gets only its own grant). Every method takes the organization id and the session id
+first; a `participantId` is the 16 lower-case hex characters a grant answers with (anything else is refused before
+sending).
 
 ```ts
 const orgId = 7;
@@ -641,12 +643,17 @@ if (ann?.ok) {
 ```
 
 `mute`, `unmute` and `update` set a state, so the SDK re-sends them after a network failure; `grant`, `revoke`,
-`kick` and `batch` are never re-sent (their outcome may be unknown: read the roster, then decide). `batch` takes 1 to 64
-ops; `ops` outside that, a `participantId` that is not 16 lower-case hex characters, and an `orgId` or `sessionId` that is
-not a positive integer throw a `TypeError` and send nothing.
+`kick` and `batch` are never re-sent. When one of those four fails without a clear answer (no answer, a 500, 502 or
+504, an answer that is not JSON, an abort while sending), the error has `outcomeUnknown: true`: it may have been
+applied, so read the roster, then decide. A 429 (`rate_limited`) means nothing was applied: wait `retryAfter` seconds
+and send it again yourself. `batch` takes 1 to 64 ops (`mute`, `unmute`, `kick` or `update`; each op carries its own
+fields, flat). An `ops` list outside that size, a `participantId` argument that is not 16 lower-case hex characters, and
+an `orgId` or `sessionId` that is not a positive integer throw a `TypeError` and send nothing. The `participantId` inside
+a batch op is not checked here: a malformed one comes back as that op's `invalid_participant_id`.
 
 A refusal's `code` is the voice code from the answer (such as `participant_not_found`, `session_not_live`,
-`too_many_ops` or `rate_limited`).
+`too_many_ops` or `rate_limited`). `update` answers with the rights the player's next key carries now (`channels`), not
+the rights you stored.
 
 **Spectators.** Give a listen-only place with `spectator: true` (counted apart, up to the game's `maxSpectators`).
 The voice roster carries no spectator flag: your game marks spectators from its own grant list, by the `gameRef` you gave

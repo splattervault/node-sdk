@@ -1943,7 +1943,7 @@ export interface components {
             /** @description The player's team: 1 to 16 characters of a-z, 0-9, _ and -. `spectators` is reserved: use spectator instead. */
             team?: string | null;
             /** @description true: the player joins the reserved spectators team (listen-only places are counted apart, up to the game's maxSpectators). */
-            spectator?: boolean;
+            spectator?: boolean | null;
             /** @description The player's rights in the session and team rooms, instead of the session's defaults. */
             channels?: components["schemas"]["VoiceChannelRight"][];
             /** @description true: the player hears but is never heard. */
@@ -2061,7 +2061,7 @@ export interface components {
             team: string | null;
             /** @description Whether the player is an observer now. */
             observer: boolean;
-            /** @description The stored rights now; empty when none are set. */
+            /** @description The rights the player's next voice key carries now, after the game's voice settings (session and team only; proximity has none). Not the rights you stored: empty when the player has no session or team channel. */
             channels: components["schemas"]["VoiceChannelRight"][];
         };
         /** @description One change. The fields of the other operations are ignored. */

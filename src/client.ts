@@ -69,7 +69,7 @@ export function isBrowserLike(): boolean {
 const API_KEY_RE = /^[\x21-\x7e]+$/;
 
 /**
- * The SplatterVault server client: one per process, for your game backend and game servers.
+ * The SplatterVault server client: one per process, for your game backend and always-on servers.
  *
  * ```ts
  * import { SplatterVault } from "@splattervault/server";

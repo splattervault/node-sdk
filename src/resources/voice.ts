@@ -16,6 +16,18 @@ import type {
 const PARTICIPANT_ID = /^[0-9a-f]{16}$/;
 const MAX_BATCH_OPS = 64;
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === "string");
+/** The shape each voice answer must have (an empty or other 2xx is `invalid_response`, outcome unknown). */
+const SHAPES = {
+  grant: (v: unknown) => isObject(v) && Array.isArray(v.grants),
+  revoke: (v: unknown) => isObject(v) && typeof v.revoked === "number",
+  mute: (v: unknown) => isObject(v) && typeof v.participantId === "string" && isStrings(v.mutedScopes),
+  kick: (v: unknown) => isObject(v) && typeof v.participantId === "string" && v.kicked === true,
+  update: (v: unknown) => isObject(v) && typeof v.participantId === "string" && typeof v.ver === "number" && Array.isArray(v.channels),
+  batch: (v: unknown) => isObject(v) && Array.isArray(v.results)
+};
+
 function checkId(name: string, value: unknown): void {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive integer`);
 }
@@ -35,22 +47,26 @@ function check(orgId: unknown, sessionId: unknown, participantId?: unknown): voi
  * A refused op of {@link Voice.batch} does not throw: read each entry of `results`.
  *
  * `grant`, `revoke`, `kick` and `batch` are never sent again by the SDK. When one fails without a clear answer (no
- * answer, a 500, 502 or 504, a 2xx that is not JSON, an abort while sending), the error has `outcomeUnknown` true: it
- * may have been applied, so read the session's voice roster before deciding. A 429 (`rate_limited`) proves nothing was
- * applied; wait `retryAfter` seconds and send it again yourself.
+ * answer, a 500, 502 or 504, a 2xx that is not JSON or empty, an abort while sending), the error has `outcomeUnknown`
+ * true: it may have been applied, so send it again yourself: a new grant replaces the old one for the same player (but
+ * lifts a kick); for `kick` and `revoke` a 404 `participant_not_found` on the repeat means it is done. A 429
+ * (`rate_limited`) proves nothing was applied; wait `retryAfter` seconds (60 when it is null) and send it again.
+ *
+ * With default voice settings a grant needs each player's device public key (`devicePublicKey`, made by the player's
+ * own client); without it that player comes back `ok: false` with `device_key_required`.
  */
 export class Voice {
   /** @internal */
   constructor(private readonly http: HttpClient) {}
 
   /**
-   * Grants voice keys for up to 64 players of a session. One result per player, in order: a refused player (for
+   * Grants voice keys for up to 64 players of a session (each needs the player's `devicePublicKey` with default voice settings). One result per player, in order: a refused player (for
    * example `spectators_full`) comes back as `{ ok: false, ... }` and does not fail the others. Not retried by the SDK.
    * @see POST /organizations/{orgId}/voice/sessions/{sessionId}/grants (`voice.grant`)
    */
   async grant(orgId: number, sessionId: number, request: VoiceGrantRequest, options?: RequestOptions): Promise<VoiceGrantResponse> {
     check(orgId, sessionId);
-    return this.http.call("voice.grant", { path: { orgId, sessionId }, body: request, options });
+    return this.http.call("voice.grant", { path: { orgId, sessionId }, body: request, options, shape: SHAPES.grant });
   }
 
   /**
@@ -59,7 +75,7 @@ export class Voice {
    */
   async revoke(orgId: number, sessionId: number, participantId: string, options?: RequestOptions): Promise<VoiceRevokeResult> {
     check(orgId, sessionId, participantId);
-    return this.http.call("voice.revoke", { path: { orgId, sessionId, participantId }, options });
+    return this.http.call("voice.revoke", { path: { orgId, sessionId, participantId }, options, shape: SHAPES.revoke });
   }
 
   /**
@@ -69,7 +85,7 @@ export class Voice {
    */
   async mute(orgId: number, sessionId: number, participantId: string, request?: VoiceMuteRequest, options?: RequestOptions): Promise<VoiceMuteResult> {
     check(orgId, sessionId, participantId);
-    return this.http.call("voice.mute", { path: { orgId, sessionId, participantId }, body: request ?? {}, options });
+    return this.http.call("voice.mute", { path: { orgId, sessionId, participantId }, body: request ?? {}, options, shape: SHAPES.mute });
   }
 
   /**
@@ -78,7 +94,7 @@ export class Voice {
    */
   async unmute(orgId: number, sessionId: number, participantId: string, request?: VoiceMuteRequest, options?: RequestOptions): Promise<VoiceMuteResult> {
     check(orgId, sessionId, participantId);
-    return this.http.call("voice.unmute", { path: { orgId, sessionId, participantId }, body: request ?? {}, options });
+    return this.http.call("voice.unmute", { path: { orgId, sessionId, participantId }, body: request ?? {}, options, shape: SHAPES.mute });
   }
 
   /**
@@ -87,19 +103,19 @@ export class Voice {
    */
   async kick(orgId: number, sessionId: number, participantId: string, request?: VoiceKickRequest, options?: RequestOptions): Promise<VoiceKickResult> {
     check(orgId, sessionId, participantId);
-    return this.http.call("voice.kick", { path: { orgId, sessionId, participantId }, body: request ?? {}, options });
+    return this.http.call("voice.kick", { path: { orgId, sessionId, participantId }, body: request ?? {}, options, shape: SHAPES.kick });
   }
 
   /**
    * Changes a player's team, observer flag or channel rights in place, without a new key. Give at least one field;
    * `team: null` clears the team and `channels: null` clears the stored rights. A spectator's team cannot be changed.
-   * The answer's `channels` are the rights the player's next key carries now (after the game's voice settings), not
+   * The answer's `channels` are the rights the player's next token carries now (after the game's voice settings), not
    * the rights you stored.
    * @see PATCH /organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId} (`voice.updateParticipant`)
    */
   async update(orgId: number, sessionId: number, participantId: string, changes: VoiceParticipantUpdate, options?: RequestOptions): Promise<VoiceParticipantUpdated> {
     check(orgId, sessionId, participantId);
-    return this.http.call("voice.updateParticipant", { path: { orgId, sessionId, participantId }, body: changes, options });
+    return this.http.call("voice.updateParticipant", { path: { orgId, sessionId, participantId }, body: changes, options, shape: SHAPES.update });
   }
 
   /**
@@ -112,6 +128,6 @@ export class Voice {
   async batch(orgId: number, sessionId: number, ops: VoiceBatchOp[], options?: RequestOptions): Promise<VoiceBatchAnswer> {
     check(orgId, sessionId);
     if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_BATCH_OPS) throw new TypeError(`ops must be an array of 1 to ${MAX_BATCH_OPS} changes`);
-    return this.http.call("voice.batch", { path: { orgId, sessionId }, body: { ops }, options });
+    return this.http.call("voice.batch", { path: { orgId, sessionId }, body: { ops }, options, shape: SHAPES.batch });
   }
 }

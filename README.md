@@ -526,14 +526,14 @@ try {
 
 | Field | What it is |
 |---|---|
-| `code` | The API's stable `error` code (`insufficient_funds`, `version_conflict`, `rate_limited`, `player_not_found`…). **Key your handling on it.** The set is open: handle an unknown code by `status`. Null for the session and billing routes' refusals, which have no code (see `errorName`). SDK codes: `network_error`, `timeout`, `aborted` (status 0); `invalid_response`, `redirect_not_followed`, `outcome_unknown` (with the answer's status). |
+| `code` | The API's stable `error` code (`insufficient_funds`, `version_conflict`, `rate_limited`, `player_not_found`…). **Key your handling on it.** The set is open: handle an unknown code by `status`. Null for a session or billing refusal that has neither an `error` nor an `errors[0].code` (see `errorName`); when `errors[0].code` is a lower-case identifier (the voice routes always have one, and an organization key's own limits such as `api_key_game_not_allowed` on the session routes do), `code` takes it. SDK codes: `network_error`, `timeout`, `aborted` (status 0); `invalid_response`, `redirect_not_followed`, `outcome_unknown` (with the answer's status). |
 | `status` | The HTTP status; 0 when no answer arrived. |
 | `message` | `"<code> (HTTP <status>): <the API's sentence>"`: for logs, not for parsing. |
 | `details` | More about some refusals, e.g. `version_conflict`: `[{ store, key, version }]`; `limit_exceeded`: `{ limit, max }`; `banned`: `{ type, scopes }`. |
 | `retryAfter` | The answer's `Retry-After`, in seconds, or null. |
 | `requestId` | The answer's `x-request-id`: quote it when you contact support. |
 | `errorName`, `errors` | The session and billing routes' `{ name, errors }` (e.g. `BAD_REQUEST`). |
-| `outcomeUnknown` | True when a write may or may not have been applied (no answer, 500/502/504, an abort mid-send, a resent `ifVersion` write that met a conflict). Always false for reads. |
+| `outcomeUnknown` | True when a write may or may not have been applied (no answer, 500/502/504, a 2xx that is not JSON, an abort mid-send, a resent `ifVersion` write that met a conflict). Always false for reads. |
 | `buyUrl` | `insufficient_credits` only (a player server start): the page where the player buys credits. Null otherwise. |
 | `idempotencyKey` | The `Idempotency-Key` a store change was sent with (yours or the SDK's): send the change again with it to settle an unknown outcome. |
 | `operationId`, `method`, `path`, `attempts`, `body` | What failed, and how many times it was sent. |
@@ -559,6 +559,7 @@ The SDK sends a request again by itself only when that is **safe**, and only aft
 | Store changes (same `Idempotency-Key` and body each time) | | Claiming a pool server |
 | Lookups (`playerData.resolve`, `playerData.getMany`, `regions.nearest`) and `playerData.clear` | | Player-data writes without `ifVersion` (e.g. `inc`) |
 | Imports (the same rows again change nothing) | | Studio sign-in, erasing a player, the Meta purchase check |
+| Voice `mute`, `unmute` and `update` (they set a state) | | Voice `grant`, `revoke`, `kick` and `batch` |
 
 A resent store change that meets `409 idempotency_conflict` can only be meeting its own first send still in progress
 (same key, same body), so it is retried too.
@@ -623,16 +624,25 @@ client or browser: a player's client gets only its own grant). Every method take
 first; a `participantId` is the 16 lower-case hex characters a grant answers with (anything else is refused before
 sending).
 
+**Each player's device public key.** With the default voice settings a grant needs the player's device public key, made
+by the player's own client and sent to your backend with the match request: in a browser
+`(await SvVoice.getDeviceKey()).publicKey` of the voice client for the web, in Unity `SvVoice.NewDeviceKey()` of the
+voice client for Unity. Make a new key for every new grant. Send it as `devicePublicKey`. A player without one is refused
+in the answer (`ok: false`, `error: "device_key_required"`; a malformed one is `invalid_device_key`) while the call itself
+answers 200, so read every entry of `grants`.
+
 ```ts
 const orgId = 7;
 const sessionId = 4211;
+// annKey and camKey: the device public keys the two players' clients sent you.
 const { grants } = await sv.voice.grant(orgId, sessionId, {
   players: [
-    { externalId: "player-1", displayName: "Ann", gameRef: "p1", team: "red", platform: "web" },
-    { externalId: "caster-1", displayName: "Cam", gameRef: "c1", spectator: true }
+    { externalId: "player-1", displayName: "Ann", gameRef: "p1", team: "red", devicePublicKey: annKey },
+    { externalId: "caster-1", displayName: "Cam", gameRef: "c1", spectator: true, devicePublicKey: camKey }
   ]
 });
-// Send each grant to that player's client; a refused player is { ok: false, error } and does not fail the others.
+for (const g of grants) if (!g.ok) console.warn(`no voice for ${g.externalId}: ${g.error}`); // device_key_required, spectators_full, ...
+// Send each ok grant (g.grant) to that player's client; a refused player does not fail the others.
 const ann = grants.find((g) => g.ok && g.externalId === "player-1");
 if (ann?.ok) {
   await sv.voice.mute(orgId, sessionId, ann.participantId, { scopes: ["team"] }); // no scopes: every room
@@ -643,22 +653,40 @@ if (ann?.ok) {
 ```
 
 `mute`, `unmute` and `update` set a state, so the SDK re-sends them after a network failure; `grant`, `revoke`,
-`kick` and `batch` are never re-sent. When one of those four fails without a clear answer (no answer, a 500, 502 or
-504, an answer that is not JSON, an abort while sending), the error has `outcomeUnknown: true`: it may have been
-applied, so read the roster, then decide. A 429 (`rate_limited`) means nothing was applied: wait `retryAfter` seconds
-and send it again yourself. `batch` takes 1 to 64 ops (`mute`, `unmute`, `kick` or `update`; each op carries its own
-fields, flat). An `ops` list outside that size, a `participantId` argument that is not 16 lower-case hex characters, and
-an `orgId` or `sessionId` that is not a positive integer throw a `TypeError` and send nothing. The `participantId` inside
-a batch op is not checked here: a malformed one comes back as that op's `invalid_participant_id`.
+`kick` and `batch` are never re-sent by the SDK. When one of those four fails without a clear answer (no answer, a 500,
+502 or 504, an answer that is not JSON or empty, an abort while sending), the error has `outcomeUnknown: true`: it may
+have been applied. Send it again yourself: a new `grant` for the same player replaces the old one (same `participantId`,
+a new key), but note that **a new grant lifts a kick**; for `kick` and `revoke`, a 404 `participant_not_found` on the
+repeat means it is already done; a repeated `batch` is safe too (mutes, unmutes and updates change nothing the second
+time, a kick that already happened is that op's 404). There is no roster route for a backend: do not wait for one.
+
+A 429 (`rate_limited`) means nothing was applied. The budget is per key and per minute (240 players a minute by default;
+a grant costs one per player, a batch one per op). The answer should carry `Retry-After`, which is `retryAfter` on the
+error; when it is null (no header) wait 60 seconds, then send it again yourself. The SDK re-sends `mute`, `unmute` and
+`update` after a 429 with its usual backoff and honours a `Retry-After` of up to 10 s (`retry.maxRetryAfterMs`); when it
+gives up, wait as above before you call again.
+
+`batch` takes 1 to 64 ops (`mute`, `unmute`, `kick` or `update`; each op carries its own fields, flat). An `ops` list
+outside that size, a `participantId` argument that is not 16 lower-case hex characters, and an `orgId` or `sessionId`
+that is not a positive integer throw a `TypeError` and send nothing. The `participantId` inside a batch op is not checked
+here: a malformed one comes back as that op's `invalid_participant_id`. A batch op can also come back with
+`internal_error`: its outcome is uncertain, so send that op again. `scopes` left out means every room; an empty list is
+sent as given and refused (`invalid_scopes`), never "every room".
 
 A refusal's `code` is the voice code from the answer (such as `participant_not_found`, `session_not_live`,
-`too_many_ops` or `rate_limited`). `update` answers with the rights the player's next key carries now (`channels`), not
-the rights you stored.
+`too_many_ops`, `rate_limited`, `voice_disabled` or `grant_conflict`: another grant for the same player was in progress,
+send the call again). `update` answers with the rights the player's next token carries now (`channels`), not the rights
+you stored; an update issues no new key.
 
-**Spectators.** Give a listen-only place with `spectator: true` (counted apart, up to the game's `maxSpectators`).
-The voice roster carries no spectator flag: your game marks spectators from its own grant list, by the `gameRef` you gave
-each player. A spectator's team cannot be changed with `update` (`invalid_team`). A browser player is marked with
-`platform: "web"`. A full example: `examples/voice-match-server.ts`.
+**Spectators.** Give a place that hears the match but does not speak in it with `spectator: true` (counted apart, up to
+the game's `maxSpectators`). A spectator listens to the session room and can talk in the spectators' own room. The
+roster carries no spectator flag: your game marks spectators from its own grant list, by the `gameRef` you gave each
+player. A spectator's team cannot be changed with `update` (`invalid_team`).
+
+**Browser players.** Marking a player `platform: "web"` is for browser voice, which is not available yet: a grant for a
+web player succeeds but joining fails (`voice_web_unavailable`) until it is. Leave it out for now.
+
+A full example: `examples/voice-match-server.ts`.
 
 ### Show your player count on an always-on server
 

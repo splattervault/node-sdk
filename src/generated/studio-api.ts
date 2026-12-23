@@ -1942,7 +1942,7 @@ export interface components {
             gameRef?: string;
             /** @description The player's team: 1 to 16 characters of a-z, 0-9, _ and -. `spectators` is reserved: use spectator instead. */
             team?: string | null;
-            /** @description true: the player joins the reserved spectators team (listen-only places are counted apart, up to the game's maxSpectators). */
+            /** @description true: the player joins the reserved spectators team (places that hear the match but talk only in the spectators' room are counted apart, up to the game's maxSpectators). */
             spectator?: boolean | null;
             /** @description The player's rights in the session and team rooms, instead of the session's defaults. */
             channels?: components["schemas"]["VoiceChannelRight"][];
@@ -2061,7 +2061,7 @@ export interface components {
             team: string | null;
             /** @description Whether the player is an observer now. */
             observer: boolean;
-            /** @description The rights the player's next voice key carries now, after the game's voice settings (session and team only; proximity has none). Not the rights you stored: empty when the player has no session or team channel. */
+            /** @description The rights the player's next voice token carries now, after the game's voice settings (session and team only; proximity has none). Not the rights you stored: empty when the player has no session or team channel. */
             channels: components["schemas"]["VoiceChannelRight"][];
         };
         /** @description One change. The fields of the other operations are ignored. */
@@ -16014,7 +16014,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16126,7 +16126,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16240,7 +16240,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16354,7 +16354,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16468,7 +16468,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16660,7 +16660,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a call costs 1, a batch one per op) is spent; wait Retry-After seconds. */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */

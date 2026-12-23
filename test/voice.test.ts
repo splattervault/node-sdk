@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SplatterVault, type VoiceBatchOp } from "../src/index.js";
+import { grantMatchVoice } from "../examples/voice-match-server.js";
 import { BASE, KEY, mockFetch, type Reply } from "./helpers/mockFetch.js";
 
 const P1 = "0123456789abcdef";
@@ -65,7 +66,7 @@ describe("sv.voice", () => {
   });
 
   it("refuses an ops list of 0 or 65 entries, and a non-positive orgId or sessionId", async () => {
-    const { fetch, calls } = mockFetch(ok({}));
+    const { fetch, calls } = mockFetch(ok({ results: [] }));
     const sv = client(fetch);
     const op: VoiceBatchOp = { participantId: P1, op: "mute" };
     await expect(sv.voice.batch(7, 4211, [])).rejects.toThrow(TypeError);
@@ -76,7 +77,7 @@ describe("sv.voice", () => {
       await expect(sv.voice.kick(7, bad, P1)).rejects.toThrow(TypeError);
     }
     expect(calls).toHaveLength(0);
-    await expect(sv.voice.batch(7, 4211, Array.from({ length: 64 }, () => op))).resolves.toEqual({});
+    await expect(sv.voice.batch(7, 4211, Array.from({ length: 64 }, () => op))).resolves.toEqual({ results: [] });
     expect(calls).toHaveLength(1);
   });
   it("sends channels: null as null, and leaves out a field it was not given", async () => {
@@ -115,11 +116,12 @@ describe("sv.voice", () => {
   });
 
   it("re-sends mute, unmute and update after a 429 or a connection reset", async () => {
-    const answer = { participantId: P1, mutedScopes: [] };
-    for (const [name, call] of [
-      ["mute", (sv: SplatterVault) => sv.voice.mute(7, 4211, P1)],
-      ["unmute", (sv: SplatterVault) => sv.voice.unmute(7, 4211, P1)],
-      ["update", (sv: SplatterVault) => sv.voice.update(7, 4211, P1, { observer: true })]
+    const muted = { participantId: P1, mutedScopes: [] };
+    const updated = { participantId: P1, ver: 1, team: null, observer: true, channels: [] };
+    for (const [name, call, answer] of [
+      ["mute", (sv: SplatterVault) => sv.voice.mute(7, 4211, P1), muted],
+      ["unmute", (sv: SplatterVault) => sv.voice.unmute(7, 4211, P1), muted],
+      ["update", (sv: SplatterVault) => sv.voice.update(7, 4211, P1, { observer: true }), updated]
     ] as const) {
       for (const first of [{ status: 429, headers: { "retry-after": "0" }, body: { name: "TOO_MANY_REQUESTS", message: "x", status: 429, errors: [{ code: "rate_limited" }] } }, new TypeError("fetch failed")]) {
         const { fetch, calls } = mockFetch(first, ok(answer));
@@ -149,5 +151,42 @@ describe("sv.voice", () => {
     const ans = await client(fetch).voice.batch(7, 4211, [{ participantId: "NOPE", op: "mute" }]);
     expect(calls).toHaveLength(1);
     expect(ans.results).toEqual(results);
+  });
+
+  it("an empty or wrong-shaped 2xx is invalid_response: outcome unknown on a write, never undefined or a wrong value", async () => {
+    const calls: [string, (sv: SplatterVault) => Promise<unknown>][] = [
+      ["grant", (sv) => sv.voice.grant(7, 4211, { players: [{ externalId: "p1", displayName: "Ann" }] })],
+      ["revoke", (sv) => sv.voice.revoke(7, 4211, P1)],
+      ["mute", (sv) => sv.voice.mute(7, 4211, P1)],
+      ["unmute", (sv) => sv.voice.unmute(7, 4211, P1)],
+      ["kick", (sv) => sv.voice.kick(7, 4211, P1)],
+      ["update", (sv) => sv.voice.update(7, 4211, P1, { observer: true })],
+      ["batch", (sv) => sv.voice.batch(7, 4211, [{ participantId: P1, op: "kick" }])]
+    ];
+    for (const [name, call] of calls) {
+      for (const reply of [{ status: 200 }, { status: 200, body: {} }, { status: 200, body: [] }, { status: 200, body: null }, { status: 204 }]) {
+        const { fetch } = mockFetch(reply);
+        const err = (await call(client(fetch)).catch((e: unknown) => e)) as { code: string; outcomeUnknown: boolean };
+        expect(err, `${name} ${JSON.stringify(reply)}`).toMatchObject({ code: "invalid_response", outcomeUnknown: true });
+      }
+    }
+  });
+
+  it("sends an empty scopes list as given (the API refuses it) and leaves scopes out for every room", async () => {
+    const { fetch, calls } = mockFetch(ok({ participantId: P1, mutedScopes: [] }));
+    const sv = client(fetch);
+    await sv.voice.mute(7, 4211, P1);
+    await sv.voice.unmute(7, 4211, P1, { scopes: [] });
+    expect(calls.map((c) => c.rawBody)).toEqual(["{}", '{"scopes":[]}']);
+  });
+
+  it("runs the example's own request against default voice settings: a device key is sent per player", async () => {
+    const { fetch, calls } = mockFetch(ok({ sessionId: 4211, trustLevel: "studio", grants: [] }));
+    await grantMatchVoice(client(fetch), 7, 4211, [
+      { externalId: "p1", displayName: "Ann", gameRef: "p1", team: "red", deviceKey: "A".repeat(43) },
+      { externalId: "c1", displayName: "Cam", gameRef: "c1", spectator: true, deviceKey: "B".repeat(43) }
+    ]);
+    const players = (calls[0]?.body as { players: { devicePublicKey?: string }[] }).players;
+    expect(players.map((p) => p.devicePublicKey)).toEqual(["A".repeat(43), "B".repeat(43)]);
   });
 });

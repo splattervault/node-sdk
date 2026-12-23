@@ -12,6 +12,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { grantMatchVoice, runVoiceMatch } from "../examples/voice-match-server.js";
 import { createPlayerTokenVerifier, type PlayerSignInMethod, PlayerTokenError, SplatterVault, SplatterVaultError, verifyPlayerToken } from "../src/index.js";
 
 const MOCK = process.env.SV_MOCK_URL?.replace(/\/+$/, "").replace(/\/rest$/, "");
@@ -262,7 +263,7 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       const g = await client.voice.grant(77, session.id, {
         players: [
           { externalId: "p1", displayName: "One", platform: "web", devicePublicKey: DEVICE_KEY },
-          { externalId: "s1", displayName: "Spec", spectator: true }
+          { externalId: "s1", displayName: "Spec", devicePublicKey: DEVICE_KEY, spectator: true }
         ]
       });
       const [p1, s1] = g.grants as [(typeof g.grants)[number], (typeof g.grants)[number]];
@@ -270,7 +271,7 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       if (!p1.ok || !s1.ok) throw new Error("grants refused");
       const pid = p1.participantId;
       expect(await client.voice.mute(77, session.id, pid, { scopes: ["team"] })).toEqual({ participantId: pid, mutedScopes: ["team"] });
-      await client.voice.grant(77, session.id, { players: [{ externalId: "p1", displayName: "One" }] });
+      await client.voice.grant(77, session.id, { players: [{ externalId: "p1", displayName: "One", devicePublicKey: DEVICE_KEY }] });
       expect((await mockVoiceState(session.id)).participants.find((p) => p.externalId === "p1")?.mutedScopes).toEqual(["team"]);
       expect((await client.voice.update(77, session.id, pid, { team: "blue" })).team).toBe("blue");
       expect((await client.voice.update(77, session.id, pid, { team: null })).team).toBeNull();
@@ -283,7 +284,7 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       await expect(client.voice.revoke(77, session.id, pid)).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
       await expect(client.voice.mute(77, session.id, "0000000000000000")).rejects.toMatchObject({ status: 404, code: "participant_not_found" });
       expect((await mockVoiceState(session.id)).participants.find((p) => p.externalId === "p1")).toMatchObject({ kicked: true, revoked: true });
-      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "x", displayName: "X", team: "spectators" }] }))
+      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "x", displayName: "X", devicePublicKey: DEVICE_KEY, team: "spectators" }] }))
         .resolves.toMatchObject({ grants: [{ ok: false, error: "invalid_team" }] });
     });
 
@@ -292,8 +293,8 @@ describe.skipIf(!MOCK)("against the mock API", () => {
       const session = await activeMockSession(client);
       // requireOrg runs first: another organization is a 403 with no code, even for an unknown session or a revoke.
       for (const call of [
-        () => client.voice.grant(78, session.id, { players: [{ externalId: "p", displayName: "P" }] }),
-        () => client.voice.grant(78, 999999, { players: [{ externalId: "p", displayName: "P" }] }),
+        () => client.voice.grant(78, session.id, { players: [{ externalId: "p", displayName: "P", devicePublicKey: DEVICE_KEY }] }),
+        () => client.voice.grant(78, 999999, { players: [{ externalId: "p", displayName: "P", devicePublicKey: DEVICE_KEY }] }),
         () => client.voice.revoke(78, session.id, "0000000000000000")
       ]) {
         const err = (await call().catch((e: unknown) => e)) as SplatterVaultError;
@@ -302,13 +303,27 @@ describe.skipIf(!MOCK)("against the mock API", () => {
         expect(err.message).toContain("Organization API key cannot access a different organization");
       }
       // Scopes that leave no channel: refused per player.
-      await expect(client.voice.grant(77, session.id, { scopes: ["proximity"], players: [{ externalId: "np", displayName: "NP" }] }))
+      await expect(client.voice.grant(77, session.id, { scopes: ["proximity"], players: [{ externalId: "np", displayName: "NP", devicePublicKey: DEVICE_KEY }] }))
         .resolves.toMatchObject({ grants: [{ ok: false, error: "no_voice_channels" }] });
-      await expect(client.voice.grant(77, session.id, { scopes: ["team"], players: [{ externalId: "nt", displayName: "NT" }] }))
+      await expect(client.voice.grant(77, session.id, { scopes: ["team"], players: [{ externalId: "nt", displayName: "NT", devicePublicKey: DEVICE_KEY }] }))
         .resolves.toMatchObject({ grants: [{ ok: false, error: "no_voice_channels" }] });
-      await expect(client.voice.grant(77, 999999, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 404, code: "session_not_found" });
+      await expect(client.voice.grant(77, 999999, { players: [{ externalId: "p", displayName: "P", devicePublicKey: DEVICE_KEY }] })).rejects.toMatchObject({ status: 404, code: "session_not_found" });
       await client.sessions.stop(session.id);
-      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "p", displayName: "P" }] })).rejects.toMatchObject({ status: 409, code: "session_not_live" });
+      await expect(client.voice.grant(77, session.id, { players: [{ externalId: "p", displayName: "P", devicePublicKey: DEVICE_KEY }] })).rejects.toMatchObject({ status: 409, code: "session_not_live" });
+    });
+
+    it("the example's own request works against default voice settings (a device key per player), and a missing key is refused per player", async () => {
+      const client = sv();
+      const session = await activeMockSession(client);
+      const ids = await grantMatchVoice(client, 77, session.id, [
+        { externalId: "a", displayName: "Ann", gameRef: "a", team: "red", deviceKey: DEVICE_KEY },
+        { externalId: "b", displayName: "Ben", gameRef: "b", team: "blue", deviceKey: DEVICE_KEY },
+        { externalId: "c", displayName: "Cam", gameRef: "c", spectator: true, deviceKey: DEVICE_KEY }
+      ]);
+      expect([...ids.keys()]).toEqual(["a", "b", "c"]);
+      const missing = await client.voice.grant(77, session.id, { players: [{ externalId: "n", displayName: "No key" }] });
+      expect(missing.grants).toMatchObject([{ ok: false, error: "device_key_required" }]);
+      await runVoiceMatch(client, 77, session.id, [{ externalId: "a", displayName: "Ann", gameRef: "a", team: "red", deviceKey: DEVICE_KEY }, { externalId: "b", displayName: "Ben", gameRef: "b", team: "blue", deviceKey: DEVICE_KEY }]);
     });
   });
 });

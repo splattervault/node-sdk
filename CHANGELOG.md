@@ -6,11 +6,16 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+A minor release (the next 0.x version). **Release it only after the new API is live**: before that, the grant route
+ignores `spectator` (a "spectator" would get an ordinary grant and could talk to everyone) and the mute, unmute, kick,
+update and batch routes answer 404.
+
 ### Added
 
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
-  your organization owns. Grant voice keys to players (`spectator: true` for a listen-only place, `platform: "web"` for
-  a browser player), then mute, move, kick or revoke them while the match runs. `mute`, `unmute` and `update` are
+  your organization owns. Grant voice keys to players (`devicePublicKey` from the player's own client, required by default
+  voice settings; `spectator: true` for a place that hears the match and talks only in the spectators' room), then mute,
+  move, kick or revoke them while the match runs. Browser voice (`platform: "web"`) is not available yet. `mute`, `unmute` and `update` are
   re-sent after a network failure; `grant`, `revoke`, `kick` and `batch` never are. A `participantId` that is not 16
   lower-case hex characters, an `orgId` or `sessionId` that is not a positive integer, and a `batch` of 0 or more than
   64 ops are refused with a `TypeError` before anything is sent. `batch` hands back a refused op as an entry of
@@ -22,7 +27,8 @@ while it is 0.x, a minor version may change the API.
 - `SplatterVaultError.code` now carries `errors[0].code` when the answer has no `error` string and that code is a
   lower-case identifier. This applies to every route, not only voice (the voice routes' refusals, such as
   `participant_not_found`, are the ones that always have it). `errorName` and `errors` are unchanged; an answer whose
-  `errors` have no `code` still leaves `code` null.
+  `errors` have no `code` still leaves `code` null. It also covers the session routes: an organization key's own limits
+  (`api_key_game_not_allowed`, `api_key_rate_limit`) used to give a null `code` and now give theirs.
 - A 2xx answer that is not JSON (`invalid_response`) to a write now has `outcomeUnknown: true`: the write may have been
   applied but its answer is lost. Before, only a missing answer, a 500, 502 or 504 and an abort set it.
 - Types: `PlatformError.errors[]` items now have an optional `code: string`, and `VoiceGrantPlayer.spectator` is

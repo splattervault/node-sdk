@@ -8,7 +8,7 @@ while it is 0.x, a minor version may change the API.
 
 ## [0.11.0] - 2026-12-24
 
-Tested locally on Node 26 (unit tests, the mock integration tests, build and smoke test); the voice calls were tested against the mock, not against the production API.
+Tested on Node 26: unit tests, the mock integration tests, build and smoke test, and the voice calls (grant, mute, unmute, move, kick, batch, revoke) against the live API.
 
 ### Added
 

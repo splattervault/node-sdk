@@ -672,8 +672,8 @@ gives up, wait as above before you call again.
 outside that size, a `participantId` argument that is not 16 lower-case hex characters, and an `orgId` or `sessionId`
 that is not a positive integer throw a `TypeError` and send nothing. The `participantId` inside a batch op is not checked
 here: a malformed one comes back as that op's `invalid_participant_id`. A batch op can also come back with
-`internal_error`: its outcome is uncertain, so send that op again. `scopes` left out means every room; an empty list is
-sent as given and refused (`invalid_scopes`), never "every room".
+`internal_error`: its outcome is uncertain, so send that op again. On `mute` and `unmute`, `scopes` left out means every room and an empty list is
+sent as given and refused (`invalid_scopes`), never "every room". A grant's `scopes` are different: left out or empty opens every room the game allows.
 
 A refusal's `code` is the voice code from the answer (such as `participant_not_found`, `session_not_live`,
 `too_many_ops`, `rate_limited`, `voice_disabled` or `grant_conflict`: another grant for the same player was in progress,

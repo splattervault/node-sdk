@@ -8,8 +8,6 @@ while it is 0.x, a minor version may change the API.
 
 ### Added
 
-- A voice grant's `scopes` are stored with the grant and limit the player for its whole life (every token and live `update`): left out or empty is every room the game allows, a live `channels` only works inside them and `channels: null` goes back to them.
-
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
   your organization owns. Grant voice keys to players (`devicePublicKey` from the player's own client, required by default
   voice settings; `spectator: true` for a place that hears the match and talks only in the spectators' room), then mute,
@@ -19,6 +17,7 @@ while it is 0.x, a minor version may change the API.
   64 ops are refused with a `TypeError` before anything is sent. `batch` hands back a refused op as an entry of
   `results`, without throwing. New types: `VoiceGrantRequest`, `VoiceGrantResponse`, `VoiceBatchAnswer`,
   `VoiceBatchOutcome` and the rest of the voice schemas. Example: `examples/voice-match-server.ts`.
+- A voice grant's `scopes` are stored with the grant and limit the player for its whole life (every token and live `update`): left out or empty is every room the game allows, a live `channels` only works inside them and `channels: null` goes back to them.
 
 ### Changed
 
@@ -30,6 +29,7 @@ while it is 0.x, a minor version may change the API.
 - A 2xx answer that is not JSON (`invalid_response`) to a write now has `outcomeUnknown: true`: the write may have been
   applied but its answer is lost. Before, only a missing answer, a 500, 502 or 504 and an abort set it.
 - Types: `PlatformError.errors[]` items now have an optional `code: string`.
+- The generated descriptions of `autoDestroyOnProcessExit` (`sessions.createCredit`'s request and the pool claim's request) now match the API: left out or null is the game's setting, else false; when false a session keeps running after the process exits until it is stopped, `idleTimeoutMinutes` passes or a silent-server check (about 30 minutes) ends it; sessions on a pool or container server always end when the process exits. The API already behaves this way; only the text and types changed.
 - Regenerated from the current studio spec, which also updates the generated doc comments and types of
   `sessions.stopCredit`, `sessions.stopSubscription`, `sessions.deletePending`, `regions.areas`, `regions.readyTimes`,
   `regions.playerAreas`, `PlatformError` and `StopCreditSessionAnswer`.

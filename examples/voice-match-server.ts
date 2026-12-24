@@ -1,3 +1,5 @@
+// Today players can join voice only from Unity games on Meta Quest (the voice package com.splattervault.sdk.voice is a pilot); there is no PC, phone, browser or Unreal player client yet. The server calls work for every game.
+//
 // A match's voice, run from your backend or an always-on server (never from the match room itself): give each player a
 // voice grant, then mute, move and kick them while the match runs.
 //

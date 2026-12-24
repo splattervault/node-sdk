@@ -43,7 +43,7 @@ function check(orgId: unknown, sessionId: unknown, participantId?: unknown): voi
 
 /**
  * Voice chat for a live session of a game your organization owns: grant voice keys to your players, then change them
- * while the match runs. Server side only, with an organization API key: on your own backend or an always-on server,
+ * while the match runs. Today players can join voice only from Unity games on Meta Quest (the voice package com.splattervault.sdk.voice is a pilot); there is no PC, phone, browser or Unreal player client yet. The server calls work for every game. Server side only, with an organization API key: on your own backend or an always-on server,
  * never on a match room and never in a game client or browser. A player's client gets only its own grant.
  * A refused op of {@link Voice.batch} does not throw: read each entry of `results`.
  *

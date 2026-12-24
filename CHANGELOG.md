@@ -13,7 +13,7 @@ Tested locally on Node 26 (unit tests, the mock integration tests, build and smo
 ### Added
 
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
-  your organization owns. Grant voice keys to players (`devicePublicKey` from the player's own client, required by default
+  your organization owns. Today players can join voice only from Unity games on Meta Quest (the voice package `com.splattervault.sdk.voice` is a pilot); there is no PC, phone, browser or Unreal player client yet. The server calls work for every game. Grant voice keys to players (`devicePublicKey` from the player's own client, required by default
   voice settings; `spectator: true` for a place that hears the match and talks only in the spectators' room), then mute,
   move, kick or revoke them while the match runs. Browser voice (`platform: "web"`) is not available yet. `mute`, `unmute` and `update` are
   re-sent after a network failure; `grant`, `revoke`, `kick` and `batch` never are. A `participantId` that is not 16

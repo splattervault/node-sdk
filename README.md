@@ -619,7 +619,7 @@ arguments give the game: `{{slavePort}}` (or `{{port}}`) is the room port the se
 ### Voice chat: grants and live changes
 
 For a live session of a game your organization owns, grant voice keys to its players and change them while the match
-runs. Use an organization key, on your backend or an always-on server only (never on a match room, never in a game
+runs. Today players can join voice only from Unity games on Meta Quest (the voice package `com.splattervault.sdk.voice` is a pilot); there is no PC, phone, browser or Unreal player client yet. The server calls work for every game. Use an organization key, on your backend or an always-on server only (never on a match room, never in a game
 client or browser: a player's client gets only its own grant). Every method takes the organization id and the session id
 first; a `participantId` is the 16 lower-case hex characters a grant answers with (anything else is refused before
 sending).

@@ -8,6 +8,8 @@ while it is 0.x, a minor version may change the API.
 
 ### Added
 
+- A voice grant's `scopes` are stored with the grant and limit the player for its whole life (every token and live `update`): left out or empty is every room the game allows, a live `channels` only works inside them and `channels: null` goes back to them.
+
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
   your organization owns. Grant voice keys to players (`devicePublicKey` from the player's own client, required by default
   voice settings; `spectator: true` for a place that hears the match and talks only in the spectators' room), then mute,

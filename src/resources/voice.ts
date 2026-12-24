@@ -61,7 +61,7 @@ export class Voice {
   constructor(private readonly http: HttpClient) {}
 
   /**
-   * Grants voice keys for up to 64 players of a session (each needs the player's `devicePublicKey` with default voice settings). One result per player, in order: a refused player (for
+   * Grants voice keys for up to 64 players of a session (each needs the player's `devicePublicKey` with default voice settings). `scopes` are stored with the grant and limit the player for its whole life: left out or empty means every room the game allows. One result per player, in order: a refused player (for
    * example `spectators_full`) comes back as `{ ok: false, ... }` and does not fail the others. Not retried by the SDK.
    * @see POST /organizations/{orgId}/voice/sessions/{sessionId}/grants (`voice.grant`)
    */
@@ -109,7 +109,9 @@ export class Voice {
 
   /**
    * Changes a player's team, observer flag or channel rights in place, without a new key. Give at least one field;
-   * `team: null` clears the team and `channels: null` clears the stored rights. A spectator's team cannot be changed.
+   * `team: null` clears the team and `channels: null` clears the stored rights and goes back to the scopes the grant was
+   * given. `channels` only work inside those scopes (`no_voice_channels` when nothing is left); only a new grant opens
+   * more rooms. A spectator's team cannot be changed.
    * The answer's `channels` are the rights the player's next token carries now (after the game's voice settings), not
    * the rights you stored.
    * @see PATCH /organizations/{orgId}/voice/sessions/{sessionId}/participants/{participantId} (`voice.updateParticipant`)

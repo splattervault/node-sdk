@@ -1942,7 +1942,7 @@ export interface components {
             gameRef?: string;
             /** @description The player's team: 1 to 16 characters of a-z, 0-9, _ and -. `spectators` is reserved: use spectator instead. */
             team?: string | null;
-            /** @description true: the player joins the reserved spectators team (places that hear the match but talk only in the spectators' room are counted apart, up to the game's maxSpectators). */
+            /** @description true: the player joins the reserved spectators team. Spectators hear the session room without being heard there, and talk to each other in the spectators' own team room. Their places are counted apart, up to the game's maxSpectators. */
             spectator?: boolean | null;
             /** @description The player's rights in the session and team rooms, instead of the session's defaults. */
             channels?: components["schemas"]["VoiceChannelRight"][];
@@ -1953,7 +1953,7 @@ export interface components {
              * @enum {string}
              */
             ageCategory?: "CH" | "TN" | "AD";
-            /** @description The player's device key (Ed25519, base64url), when the game binds voice keys to a device. */
+            /** @description The player's device public key (Ed25519, base64url), made by the player's own client. Required with the default voice settings (else device_key_required). */
             devicePublicKey?: string;
             /** @description The player's platform tag: 1 to 16 characters of a-z, 0-9, _ and -. */
             platform?: string;
@@ -1962,7 +1962,7 @@ export interface components {
         VoiceGrantRequest: {
             /** @description The players, at most 64 per call. */
             players: components["schemas"]["VoiceGrantPlayer"][];
-            /** @description The rooms to open for these players, when fewer than the game's settings allow. */
+            /** @description The rooms to open for these players, when fewer than the game's settings allow. They hold for the life of the voice key: no later token or update opens another room. Left out or empty: every room the game allows, also for a player whose last grant named some. */
             scopes?: ("proximity" | "session" | "team")[];
         };
         /** @description One player's answer: a voice key, or the reason this player was refused (the others in the call are not affected). Refusal codes: invalid_external_id, duplicate_player, invalid_display_name, invalid_game_ref, invalid_team, invalid_spectator, invalid_age_category, age_policy, invalid_observer, invalid_device_key, device_key_required, invalid_platform, invalid_channels, no_voice_channels, too_many_teams, spectators_full (the game's maxSpectators is reached) and voice_session_full. */
@@ -2049,7 +2049,7 @@ export interface components {
             team?: string | null;
             /** @description true: the player hears but is never heard. */
             observer?: boolean;
-            /** @description New channel rights, or null to clear the stored rights and use the session's defaults. */
+            /** @description New channel rights, or null to clear the stored rights and use the session's defaults. Never opens a room outside the scopes the player was granted; a new grant does. */
             channels?: components["schemas"]["VoiceChannelRight"][] | null;
         };
         VoiceParticipantUpdated: {
@@ -2081,7 +2081,7 @@ export interface components {
             team?: string | null;
             /** @description update: the observer flag. */
             observer?: boolean;
-            /** @description update: new channel rights, or null to clear them. */
+            /** @description update: new channel rights, or null to clear them. Never opens a room outside the scopes the player was granted. */
             channels?: components["schemas"]["VoiceChannelRight"][] | null;
         };
         VoiceBatchRequest: {
@@ -3817,7 +3817,7 @@ export interface components {
             reservedIpId?: number;
             isLive?: boolean;
             shareConnectionInfo?: boolean;
-            /** @description Stop the session when the game process exits. */
+            /** @description End the session (and its billing) when the game process exits. Left out or null: the game's setting, else false. When false, the session keeps running after the process exits until it is stopped, idleTimeoutMinutes passes, or a silent-server check (about 30 minutes). Sessions on a pool or container server always end when the process exits. */
             autoDestroyOnProcessExit?: boolean | null;
             /** @description Stop after this many minutes with no connections (5-1440). */
             idleTimeoutMinutes?: number | null;
@@ -3879,7 +3879,7 @@ export interface components {
                     [key: string]: string;
                 };
             };
-            /** @description Stop the session when the game process exits. */
+            /** @description End the session when the game process exits. A session on a pool server always ends when the process exits, whatever this says. */
             autoDestroyOnProcessExit?: boolean;
             /** @description List the session as live (spectators can find it). */
             isLive?: boolean;
@@ -16014,7 +16014,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16126,7 +16126,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16240,7 +16240,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16354,7 +16354,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16468,7 +16468,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -16660,7 +16660,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformError"];
                 };
             };
-            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds (60 if the header is missing). */
+            /** @description rate_limited: the key's voice budget (a mute, unmute, kick or update costs 1, a grant one per player, a batch one per op) is spent; wait Retry-After seconds. */
             429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */

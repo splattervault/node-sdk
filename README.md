@@ -680,6 +680,8 @@ A refusal's `code` is the voice code from the answer (such as `participant_not_f
 send the call again). `update` answers with the rights the player's next token carries now (`channels`), not the rights
 you stored; an update issues no new key.
 
+**Scopes.** A grant's `scopes` (the rooms to open: `proximity`, `session`, `team`) are stored with the grant and hold for the life of its voice key: every token from it and every live update stays inside them. Left out or empty means every room the game allows. A live `channels` only works inside the granted scopes (`no_voice_channels` when nothing is left), and `channels: null` goes back to the granted scopes; only a new grant opens more rooms. The examples send no `scopes`.
+
 **Spectators.** Give a place that hears the match but does not speak in it with `spectator: true` (counted apart, up to
 the game's `maxSpectators`). A spectator listens to the session room and can talk in the spectators' own room. The
 roster carries no spectator flag: your game marks spectators from its own grant list, by the `gameRef` you gave each

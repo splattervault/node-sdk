@@ -164,7 +164,7 @@ describe("sv.voice", () => {
       ["batch", (sv) => sv.voice.batch(7, 4211, [{ participantId: P1, op: "kick" }])]
     ];
     for (const [name, call] of calls) {
-      for (const reply of [{ status: 200 }, { status: 200, body: {} }, { status: 200, body: [] }, { status: 200, body: null }, { status: 204 }]) {
+      for (const reply of [{ status: 200 }, { status: 200, body: { grants: [null], results: [null] } }, { status: 200, body: { grants: [{}], results: [1] } }, { status: 200, body: {} }, { status: 200, body: [] }, { status: 200, body: null }, { status: 204 }]) {
         const { fetch } = mockFetch(reply);
         const err = (await call(client(fetch)).catch((e: unknown) => e)) as { code: string; outcomeUnknown: boolean };
         expect(err, `${name} ${JSON.stringify(reply)}`).toMatchObject({ code: "invalid_response", outcomeUnknown: true });

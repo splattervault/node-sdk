@@ -17,15 +17,16 @@ const PARTICIPANT_ID = /^[0-9a-f]{16}$/;
 const MAX_BATCH_OPS = 64;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isEntries = (v: unknown): boolean => Array.isArray(v) && v.every((x) => isObject(x) && typeof x.ok === "boolean");
 const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === "string");
 /** The shape each voice answer must have (an empty or other 2xx is `invalid_response`, outcome unknown). */
 const SHAPES = {
-  grant: (v: unknown) => isObject(v) && Array.isArray(v.grants),
+  grant: (v: unknown) => isObject(v) && isEntries(v.grants),
   revoke: (v: unknown) => isObject(v) && typeof v.revoked === "number",
   mute: (v: unknown) => isObject(v) && typeof v.participantId === "string" && isStrings(v.mutedScopes),
   kick: (v: unknown) => isObject(v) && typeof v.participantId === "string" && v.kicked === true,
   update: (v: unknown) => isObject(v) && typeof v.participantId === "string" && typeof v.ver === "number" && Array.isArray(v.channels),
-  batch: (v: unknown) => isObject(v) && Array.isArray(v.results)
+  batch: (v: unknown) => isObject(v) && isEntries(v.results)
 };
 
 function checkId(name: string, value: unknown): void {

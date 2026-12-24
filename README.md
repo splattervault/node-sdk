@@ -625,9 +625,11 @@ first; a `participantId` is the 16 lower-case hex characters a grant answers wit
 sending).
 
 **Each player's device public key.** With the default voice settings a grant needs the player's device public key, made
-by the player's own client and sent to your backend with the match request: in a browser
-`(await SvVoice.getDeviceKey()).publicKey` of the voice client for the web, in Unity `SvVoice.NewDeviceKey()` of the
-voice client for Unity. Make a new key for every new grant. Send it as `devicePublicKey`. A player without one is refused
+by the player's own client and sent to your backend with the match request. In Unity it is `SvVoice.NewDeviceKey()` of the
+voice package `com.splattervault.sdk.voice` ([github.com/splattervault/unity-sdk-voice](https://github.com/splattervault/unity-sdk-voice)):
+make a new key for every new grant. In a browser it is `(await SvVoice.getDeviceKey()).publicKey` of the voice client
+for the web (not published yet), which returns the same stored key every time; that is fine. After an unknown outcome,
+send the grant again with the SAME device key: the client never got the first grant. Send the key as `devicePublicKey`. A player without one is refused
 in the answer (`ok: false`, `error: "device_key_required"`; a malformed one is `invalid_device_key`) while the call itself
 answers 200, so read every entry of `grants`.
 
@@ -658,7 +660,7 @@ if (ann?.ok) {
 have been applied. Send it again yourself: a new `grant` for the same player replaces the old one (same `participantId`,
 a new key), but note that **a new grant lifts a kick**; for `kick` and `revoke`, a 404 `participant_not_found` on the
 repeat means it is already done; a repeated `batch` is safe too (mutes, unmutes and updates change nothing the second
-time, a kick that already happened is that op's 404). There is no roster route for a backend: do not wait for one.
+time, a kick that already happened is that op's 404). There is no roster route for a backend.
 
 A 429 (`rate_limited`) means nothing was applied. The budget is per key and per minute (240 players a minute by default;
 a grant costs one per player, a batch one per op). The answer should carry `Retry-After`, which is `retryAfter` on the

@@ -2,9 +2,10 @@
 // voice grant, then mute, move and kick them while the match runs.
 //
 // - A game with default voice settings needs each player's DEVICE PUBLIC KEY: the player's own client makes it and
-//   your backend passes it on. Browser: `(await SvVoice.getDeviceKey()).publicKey` of the voice client for the web;
-//   Unity: `SvVoice.NewDeviceKey()` of the voice client for Unity. Make a new key for every new grant. Without it the
-//   player comes back `ok: false` with `device_key_required` (the call itself still answers 200).
+//   your backend passes it on. Unity: `SvVoice.NewDeviceKey()` of the voice package `com.splattervault.sdk.voice`
+//   (github.com/splattervault/unity-sdk-voice), a new key for every new grant. Browser: `SvVoice.getDeviceKey()` of the
+//   voice client for the web (not published yet), the same stored key every time. After an unknown outcome, grant again
+//   with the SAME key. Without a key the player comes back `ok: false` with `device_key_required` (the call answers 200).
 // - Each grant is a voice key for one player. Send it to that player's own client (never log it, never share it): the
 //   game or browser joins voice with it. A refused player does not fail the others: read every entry.
 // - A spectator joins with `spectator: true`. The voice roster carries no spectator flag: your game marks spectators

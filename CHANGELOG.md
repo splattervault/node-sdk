@@ -6,10 +6,6 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
-A minor release (the next 0.x version). **Release it only after the new API is live**: before that, the grant route
-ignores `spectator` (a "spectator" would get an ordinary grant and could talk to everyone) and the mute, unmute, kick,
-update and batch routes answer 404.
-
 ### Added
 
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
@@ -31,9 +27,7 @@ update and batch routes answer 404.
   (`api_key_game_not_allowed`, `api_key_rate_limit`) used to give a null `code` and now give theirs.
 - A 2xx answer that is not JSON (`invalid_response`) to a write now has `outcomeUnknown: true`: the write may have been
   applied but its answer is lost. Before, only a missing answer, a 500, 502 or 504 and an abort set it.
-- Types: `PlatformError.errors[]` items now have an optional `code: string`, and `VoiceGrantPlayer.spectator` is
-  `boolean | null` (`null` is the same as leaving it out). `VoiceParticipantUpdated.channels` is the rights the player's
-  next key carries (after the game's voice settings), not the stored rights.
+- Types: `PlatformError.errors[]` items now have an optional `code: string`.
 - Regenerated from the current studio spec, which also updates the generated doc comments and types of
   `sessions.stopCredit`, `sessions.stopSubscription`, `sessions.deletePending`, `regions.areas`, `regions.readyTimes`,
   `regions.playerAreas`, `PlatformError` and `StopCreditSessionAnswer`.

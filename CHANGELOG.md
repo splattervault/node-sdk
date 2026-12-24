@@ -6,6 +6,10 @@ while it is 0.x, a minor version may change the API.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+Tested locally on Node 26 (unit tests, the mock integration tests, build and smoke test); the voice calls were tested against the mock, not against the production API.
+
 ### Added
 
 - `sv.voice` (`grant`, `revoke`, `mute`, `unmute`, `kick`, `update`, `batch`): voice chat for a live session of a game
